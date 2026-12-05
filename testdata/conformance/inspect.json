@@ -1,0 +1,1543 @@
+{
+    "generated_by": {
+        "generator": "conformance/php/generate.php",
+        "php": "8.4.27",
+        "packages": {
+            "setbased/exception": "2.6.0",
+            "setbased/rijksregisternummer": "1.6.1"
+        }
+    },
+    "group": "inspect",
+    "cases": [
+        {
+            "id": "inspect-rrn-male-1983",
+            "input": "REDACTED-RRN",
+            "out": {
+                "machineFormat": "REDACTED-RRN",
+                "isValid": {
+                    "value": true
+                },
+                "birthday": {
+                    "value": "1983-09-17"
+                },
+                "birthYear": {
+                    "value": 1983
+                },
+                "birthMonth": {
+                    "value": 9
+                },
+                "birthDayOfMonth": {
+                    "value": 17
+                },
+                "checkDigits": {
+                    "value": 8
+                },
+                "gender": {
+                    "value": "M"
+                },
+                "sequenceNumber": {
+                    "value": 997
+                },
+                "type": {
+                    "value": 1
+                },
+                "isBis": {
+                    "value": false
+                },
+                "isKnownBirthday": {
+                    "value": true
+                },
+                "isRijksregisternummer": {
+                    "value": true
+                },
+                "isSelfAssigned": {
+                    "value": false
+                },
+                "humanFormat": {
+                    "value": "REDACTED-RRN"
+                }
+            }
+        },
+        {
+            "id": "inspect-rrn-female-1990",
+            "input": "REDACTED-RRN",
+            "out": {
+                "machineFormat": "REDACTED-RRN",
+                "isValid": {
+                    "value": true
+                },
+                "birthday": {
+                    "value": "1990-11-02"
+                },
+                "birthYear": {
+                    "value": 1990
+                },
+                "birthMonth": {
+                    "value": 11
+                },
+                "birthDayOfMonth": {
+                    "value": 2
+                },
+                "checkDigits": {
+                    "value": 36
+                },
+                "gender": {
+                    "value": "F"
+                },
+                "sequenceNumber": {
+                    "value": 998
+                },
+                "type": {
+                    "value": 1
+                },
+                "isBis": {
+                    "value": false
+                },
+                "isKnownBirthday": {
+                    "value": true
+                },
+                "isRijksregisternummer": {
+                    "value": true
+                },
+                "isSelfAssigned": {
+                    "value": false
+                },
+                "humanFormat": {
+                    "value": "REDACTED-RRN"
+                }
+            }
+        },
+        {
+            "id": "inspect-rrn-female-1999",
+            "input": "REDACTED-RRN",
+            "out": {
+                "machineFormat": "REDACTED-RRN",
+                "isValid": {
+                    "value": true
+                },
+                "birthday": {
+                    "value": "1999-10-19"
+                },
+                "birthYear": {
+                    "value": 1999
+                },
+                "birthMonth": {
+                    "value": 10
+                },
+                "birthDayOfMonth": {
+                    "value": 19
+                },
+                "checkDigits": {
+                    "value": 96
+                },
+                "gender": {
+                    "value": "F"
+                },
+                "sequenceNumber": {
+                    "value": 998
+                },
+                "type": {
+                    "value": 1
+                },
+                "isBis": {
+                    "value": false
+                },
+                "isKnownBirthday": {
+                    "value": true
+                },
+                "isRijksregisternummer": {
+                    "value": true
+                },
+                "isSelfAssigned": {
+                    "value": false
+                },
+                "humanFormat": {
+                    "value": "REDACTED-RRN"
+                }
+            }
+        },
+        {
+            "id": "inspect-rrn-born-2004",
+            "input": "REDACTED-RRN",
+            "out": {
+                "machineFormat": "REDACTED-RRN",
+                "isValid": {
+                    "value": true
+                },
+                "birthday": {
+                    "value": "2004-06-30"
+                },
+                "birthYear": {
+                    "value": 2004
+                },
+                "birthMonth": {
+                    "value": 6
+                },
+                "birthDayOfMonth": {
+                    "value": 30
+                },
+                "checkDigits": {
+                    "value": 3
+                },
+                "gender": {
+                    "value": "F"
+                },
+                "sequenceNumber": {
+                    "value": 998
+                },
+                "type": {
+                    "value": 1
+                },
+                "isBis": {
+                    "value": false
+                },
+                "isKnownBirthday": {
+                    "value": true
+                },
+                "isRijksregisternummer": {
+                    "value": true
+                },
+                "isSelfAssigned": {
+                    "value": false
+                },
+                "humanFormat": {
+                    "value": "REDACTED-RRN"
+                }
+            }
+        },
+        {
+            "id": "inspect-rrn-leap-day-1996",
+            "input": "REDACTED-RRN",
+            "out": {
+                "machineFormat": "REDACTED-RRN",
+                "isValid": {
+                    "value": true
+                },
+                "birthday": {
+                    "value": "1996-02-29"
+                },
+                "birthYear": {
+                    "value": 1996
+                },
+                "birthMonth": {
+                    "value": 2
+                },
+                "birthDayOfMonth": {
+                    "value": 29
+                },
+                "checkDigits": {
+                    "value": 65
+                },
+                "gender": {
+                    "value": "F"
+                },
+                "sequenceNumber": {
+                    "value": 998
+                },
+                "type": {
+                    "value": 1
+                },
+                "isBis": {
+                    "value": false
+                },
+                "isKnownBirthday": {
+                    "value": true
+                },
+                "isRijksregisternummer": {
+                    "value": true
+                },
+                "isSelfAssigned": {
+                    "value": false
+                },
+                "humanFormat": {
+                    "value": "REDACTED-RRN"
+                }
+            }
+        },
+        {
+            "id": "inspect-rrn-leap-day-2000",
+            "input": "REDACTED-RRN",
+            "out": {
+                "machineFormat": "REDACTED-RRN",
+                "isValid": {
+                    "value": true
+                },
+                "birthday": {
+                    "value": "2000-02-29"
+                },
+                "birthYear": {
+                    "value": 2000
+                },
+                "birthMonth": {
+                    "value": 2
+                },
+                "birthDayOfMonth": {
+                    "value": 29
+                },
+                "checkDigits": {
+                    "value": 19
+                },
+                "gender": {
+                    "value": "M"
+                },
+                "sequenceNumber": {
+                    "value": 997
+                },
+                "type": {
+                    "value": 1
+                },
+                "isBis": {
+                    "value": false
+                },
+                "isKnownBirthday": {
+                    "value": true
+                },
+                "isRijksregisternummer": {
+                    "value": true
+                },
+                "isSelfAssigned": {
+                    "value": false
+                },
+                "humanFormat": {
+                    "value": "REDACTED-RRN"
+                }
+            }
+        },
+        {
+            "id": "inspect-rrn-check-digits-01",
+            "input": "REDACTED-RRN",
+            "out": {
+                "machineFormat": "REDACTED-RRN",
+                "isValid": {
+                    "value": true
+                },
+                "birthday": {
+                    "value": "1983-09-14"
+                },
+                "birthYear": {
+                    "value": 1983
+                },
+                "birthMonth": {
+                    "value": 9
+                },
+                "birthDayOfMonth": {
+                    "value": 14
+                },
+                "checkDigits": {
+                    "value": 1
+                },
+                "gender": {
+                    "value": "M"
+                },
+                "sequenceNumber": {
+                    "value": 997
+                },
+                "type": {
+                    "value": 1
+                },
+                "isBis": {
+                    "value": false
+                },
+                "isKnownBirthday": {
+                    "value": true
+                },
+                "isRijksregisternummer": {
+                    "value": true
+                },
+                "isSelfAssigned": {
+                    "value": false
+                },
+                "humanFormat": {
+                    "value": "REDACTED-RRN"
+                }
+            }
+        },
+        {
+            "id": "inspect-bis-unknown-gender",
+            "input": "REDACTED-RRN",
+            "out": {
+                "machineFormat": "REDACTED-RRN",
+                "isValid": {
+                    "value": true
+                },
+                "birthday": {
+                    "value": "1983-09-17"
+                },
+                "birthYear": {
+                    "value": 1983
+                },
+                "birthMonth": {
+                    "value": 9
+                },
+                "birthDayOfMonth": {
+                    "value": 17
+                },
+                "checkDigits": {
+                    "value": 50
+                },
+                "gender": {
+                    "value": ""
+                },
+                "sequenceNumber": {
+                    "value": 998
+                },
+                "type": {
+                    "value": 2
+                },
+                "isBis": {
+                    "value": true
+                },
+                "isKnownBirthday": {
+                    "value": true
+                },
+                "isRijksregisternummer": {
+                    "value": false
+                },
+                "isSelfAssigned": {
+                    "value": false
+                },
+                "humanFormat": {
+                    "value": "REDACTED-RRN"
+                }
+            }
+        },
+        {
+            "id": "inspect-bis-known-gender",
+            "input": "REDACTED-RRN",
+            "out": {
+                "machineFormat": "REDACTED-RRN",
+                "isValid": {
+                    "value": true
+                },
+                "birthday": {
+                    "value": "1990-11-02"
+                },
+                "birthYear": {
+                    "value": 1990
+                },
+                "birthMonth": {
+                    "value": 11
+                },
+                "birthDayOfMonth": {
+                    "value": 2
+                },
+                "checkDigits": {
+                    "value": 26
+                },
+                "gender": {
+                    "value": "M"
+                },
+                "sequenceNumber": {
+                    "value": 997
+                },
+                "type": {
+                    "value": 4
+                },
+                "isBis": {
+                    "value": true
+                },
+                "isKnownBirthday": {
+                    "value": true
+                },
+                "isRijksregisternummer": {
+                    "value": false
+                },
+                "isSelfAssigned": {
+                    "value": false
+                },
+                "humanFormat": {
+                    "value": "REDACTED-RRN"
+                }
+            }
+        },
+        {
+            "id": "inspect-self-assigned",
+            "input": "REDACTED-RRN",
+            "out": {
+                "machineFormat": "REDACTED-RRN",
+                "isValid": {
+                    "value": true
+                },
+                "birthday": {
+                    "value": "2004-06-30"
+                },
+                "birthYear": {
+                    "value": 2004
+                },
+                "birthMonth": {
+                    "value": 6
+                },
+                "birthDayOfMonth": {
+                    "value": 30
+                },
+                "checkDigits": {
+                    "value": 35
+                },
+                "gender": {
+                    "value": "F"
+                },
+                "sequenceNumber": {
+                    "value": 998
+                },
+                "type": {
+                    "value": 5
+                },
+                "isBis": {
+                    "value": false
+                },
+                "isKnownBirthday": {
+                    "value": true
+                },
+                "isRijksregisternummer": {
+                    "value": false
+                },
+                "isSelfAssigned": {
+                    "value": true
+                },
+                "humanFormat": {
+                    "value": "REDACTED-RRN"
+                }
+            }
+        },
+        {
+            "id": "inspect-month-12",
+            "input": "REDACTED-RRN",
+            "out": {
+                "machineFormat": "REDACTED-RRN",
+                "isValid": {
+                    "value": true
+                },
+                "birthday": {
+                    "value": "1983-12-17"
+                },
+                "birthYear": {
+                    "value": 1983
+                },
+                "birthMonth": {
+                    "value": 12
+                },
+                "birthDayOfMonth": {
+                    "value": 17
+                },
+                "checkDigits": {
+                    "value": 29
+                },
+                "gender": {
+                    "value": "M"
+                },
+                "sequenceNumber": {
+                    "value": 997
+                },
+                "type": {
+                    "value": 1
+                },
+                "isBis": {
+                    "value": false
+                },
+                "isKnownBirthday": {
+                    "value": true
+                },
+                "isRijksregisternummer": {
+                    "value": true
+                },
+                "isSelfAssigned": {
+                    "value": false
+                },
+                "humanFormat": {
+                    "value": "REDACTED-RRN"
+                }
+            }
+        },
+        {
+            "id": "inspect-month-32",
+            "input": "REDACTED-RRN",
+            "out": {
+                "machineFormat": "REDACTED-RRN",
+                "isValid": {
+                    "value": true
+                },
+                "birthday": {
+                    "value": "1983-12-17"
+                },
+                "birthYear": {
+                    "value": 1983
+                },
+                "birthMonth": {
+                    "value": 12
+                },
+                "birthDayOfMonth": {
+                    "value": 17
+                },
+                "checkDigits": {
+                    "value": 71
+                },
+                "gender": {
+                    "value": ""
+                },
+                "sequenceNumber": {
+                    "value": 998
+                },
+                "type": {
+                    "value": 2
+                },
+                "isBis": {
+                    "value": true
+                },
+                "isKnownBirthday": {
+                    "value": true
+                },
+                "isRijksregisternummer": {
+                    "value": false
+                },
+                "isSelfAssigned": {
+                    "value": false
+                },
+                "humanFormat": {
+                    "value": "REDACTED-RRN"
+                }
+            }
+        },
+        {
+            "id": "inspect-month-52",
+            "input": "REDACTED-RRN",
+            "out": {
+                "machineFormat": "REDACTED-RRN",
+                "isValid": {
+                    "value": true
+                },
+                "birthday": {
+                    "value": "1983-12-17"
+                },
+                "birthYear": {
+                    "value": 1983
+                },
+                "birthMonth": {
+                    "value": 12
+                },
+                "birthDayOfMonth": {
+                    "value": 17
+                },
+                "checkDigits": {
+                    "value": 18
+                },
+                "gender": {
+                    "value": "M"
+                },
+                "sequenceNumber": {
+                    "value": 997
+                },
+                "type": {
+                    "value": 4
+                },
+                "isBis": {
+                    "value": true
+                },
+                "isKnownBirthday": {
+                    "value": true
+                },
+                "isRijksregisternummer": {
+                    "value": false
+                },
+                "isSelfAssigned": {
+                    "value": false
+                },
+                "humanFormat": {
+                    "value": "REDACTED-RRN"
+                }
+            }
+        },
+        {
+            "id": "inspect-month-72",
+            "input": "REDACTED-RRN",
+            "out": {
+                "machineFormat": "REDACTED-RRN",
+                "isValid": {
+                    "value": true
+                },
+                "birthday": {
+                    "value": "1983-12-17"
+                },
+                "birthYear": {
+                    "value": 1983
+                },
+                "birthMonth": {
+                    "value": 12
+                },
+                "birthDayOfMonth": {
+                    "value": 17
+                },
+                "checkDigits": {
+                    "value": 60
+                },
+                "gender": {
+                    "value": "F"
+                },
+                "sequenceNumber": {
+                    "value": 998
+                },
+                "type": {
+                    "value": 5
+                },
+                "isBis": {
+                    "value": false
+                },
+                "isKnownBirthday": {
+                    "value": true
+                },
+                "isRijksregisternummer": {
+                    "value": false
+                },
+                "isSelfAssigned": {
+                    "value": true
+                },
+                "humanFormat": {
+                    "value": "REDACTED-RRN"
+                }
+            }
+        },
+        {
+            "id": "inspect-year-known-only",
+            "input": "91000099869",
+            "out": {
+                "machineFormat": "91000099869",
+                "isValid": {
+                    "value": true
+                },
+                "birthday": {
+                    "value": null
+                },
+                "birthYear": {
+                    "value": 2091
+                },
+                "birthMonth": {
+                    "value": null
+                },
+                "birthDayOfMonth": {
+                    "value": null
+                },
+                "checkDigits": {
+                    "value": 69
+                },
+                "gender": {
+                    "value": "F"
+                },
+                "sequenceNumber": {
+                    "value": 998
+                },
+                "type": {
+                    "value": 1
+                },
+                "isBis": {
+                    "value": false
+                },
+                "isKnownBirthday": {
+                    "value": false
+                },
+                "isRijksregisternummer": {
+                    "value": true
+                },
+                "isSelfAssigned": {
+                    "value": false
+                },
+                "humanFormat": {
+                    "value": "91.00.00-998.69"
+                }
+            }
+        },
+        {
+            "id": "inspect-year-known-day-99",
+            "input": "96009999817",
+            "out": {
+                "machineFormat": "96009999817",
+                "isValid": {
+                    "value": true
+                },
+                "birthday": {
+                    "value": null
+                },
+                "birthYear": {
+                    "value": 2096
+                },
+                "birthMonth": {
+                    "value": null
+                },
+                "birthDayOfMonth": {
+                    "value": null
+                },
+                "checkDigits": {
+                    "value": 17
+                },
+                "gender": {
+                    "value": "F"
+                },
+                "sequenceNumber": {
+                    "value": 998
+                },
+                "type": {
+                    "value": 1
+                },
+                "isBis": {
+                    "value": false
+                },
+                "isKnownBirthday": {
+                    "value": false
+                },
+                "isRijksregisternummer": {
+                    "value": true
+                },
+                "isSelfAssigned": {
+                    "value": false
+                },
+                "humanFormat": {
+                    "value": "96.00.99-998.17"
+                }
+            }
+        },
+        {
+            "id": "inspect-month-20",
+            "input": "92200099836",
+            "out": {
+                "machineFormat": "92200099836",
+                "isValid": {
+                    "value": true
+                },
+                "birthday": {
+                    "value": null
+                },
+                "birthYear": {
+                    "value": 2092
+                },
+                "birthMonth": {
+                    "value": null
+                },
+                "birthDayOfMonth": {
+                    "value": null
+                },
+                "checkDigits": {
+                    "value": 36
+                },
+                "gender": {
+                    "value": ""
+                },
+                "sequenceNumber": {
+                    "value": 998
+                },
+                "type": {
+                    "value": 2
+                },
+                "isBis": {
+                    "value": true
+                },
+                "isKnownBirthday": {
+                    "value": false
+                },
+                "isRijksregisternummer": {
+                    "value": false
+                },
+                "isSelfAssigned": {
+                    "value": false
+                },
+                "humanFormat": {
+                    "value": "92.20.00-998.36"
+                }
+            }
+        },
+        {
+            "id": "inspect-month-40",
+            "input": "93400099704",
+            "out": {
+                "machineFormat": "93400099704",
+                "isValid": {
+                    "value": true
+                },
+                "birthday": {
+                    "value": null
+                },
+                "birthYear": {
+                    "value": 2093
+                },
+                "birthMonth": {
+                    "value": null
+                },
+                "birthDayOfMonth": {
+                    "value": null
+                },
+                "checkDigits": {
+                    "value": 4
+                },
+                "gender": {
+                    "value": "M"
+                },
+                "sequenceNumber": {
+                    "value": 997
+                },
+                "type": {
+                    "value": 4
+                },
+                "isBis": {
+                    "value": true
+                },
+                "isKnownBirthday": {
+                    "value": false
+                },
+                "isRijksregisternummer": {
+                    "value": false
+                },
+                "isSelfAssigned": {
+                    "value": false
+                },
+                "humanFormat": {
+                    "value": "93.40.00-997.04"
+                }
+            }
+        },
+        {
+            "id": "inspect-month-60",
+            "input": "94600099867",
+            "out": {
+                "machineFormat": "94600099867",
+                "isValid": {
+                    "value": true
+                },
+                "birthday": {
+                    "value": null
+                },
+                "birthYear": {
+                    "value": 2094
+                },
+                "birthMonth": {
+                    "value": null
+                },
+                "birthDayOfMonth": {
+                    "value": null
+                },
+                "checkDigits": {
+                    "value": 67
+                },
+                "gender": {
+                    "value": "F"
+                },
+                "sequenceNumber": {
+                    "value": 998
+                },
+                "type": {
+                    "value": 5
+                },
+                "isBis": {
+                    "value": false
+                },
+                "isKnownBirthday": {
+                    "value": false
+                },
+                "isRijksregisternummer": {
+                    "value": false
+                },
+                "isSelfAssigned": {
+                    "value": true
+                },
+                "humanFormat": {
+                    "value": "94.60.00-998.67"
+                }
+            }
+        },
+        {
+            "id": "inspect-year-1899",
+            "input": "REDACTED-RRN",
+            "out": {
+                "machineFormat": "REDACTED-RRN",
+                "isValid": {
+                    "value": true
+                },
+                "birthday": {
+                    "value": "1999-03-19"
+                },
+                "birthYear": {
+                    "value": 1999
+                },
+                "birthMonth": {
+                    "value": 3
+                },
+                "birthDayOfMonth": {
+                    "value": 19
+                },
+                "checkDigits": {
+                    "value": 47
+                },
+                "gender": {
+                    "value": "F"
+                },
+                "sequenceNumber": {
+                    "value": 998
+                },
+                "type": {
+                    "value": 1
+                },
+                "isBis": {
+                    "value": false
+                },
+                "isKnownBirthday": {
+                    "value": true
+                },
+                "isRijksregisternummer": {
+                    "value": true
+                },
+                "isSelfAssigned": {
+                    "value": false
+                },
+                "humanFormat": {
+                    "value": "REDACTED-RRN"
+                }
+            }
+        },
+        {
+            "id": "inspect-year-2100",
+            "input": "REDACTED-RRN",
+            "out": {
+                "machineFormat": "REDACTED-RRN",
+                "isValid": {
+                    "value": true
+                },
+                "birthday": {
+                    "value": "2000-03-19"
+                },
+                "birthYear": {
+                    "value": 2000
+                },
+                "birthMonth": {
+                    "value": 3
+                },
+                "birthDayOfMonth": {
+                    "value": 19
+                },
+                "checkDigits": {
+                    "value": 34
+                },
+                "gender": {
+                    "value": "F"
+                },
+                "sequenceNumber": {
+                    "value": 998
+                },
+                "type": {
+                    "value": 1
+                },
+                "isBis": {
+                    "value": false
+                },
+                "isKnownBirthday": {
+                    "value": true
+                },
+                "isRijksregisternummer": {
+                    "value": true
+                },
+                "isSelfAssigned": {
+                    "value": false
+                },
+                "humanFormat": {
+                    "value": "REDACTED-RRN"
+                }
+            }
+        },
+        {
+            "id": "inspect-invalid-date-feb-30",
+            "input": "04023000102",
+            "out": {
+                "machineFormat": "04023000102",
+                "isValid": {
+                    "value": false
+                },
+                "birthday": {
+                    "value": "2004-02-30"
+                },
+                "birthYear": {
+                    "value": 2004
+                },
+                "birthMonth": {
+                    "value": 2
+                },
+                "birthDayOfMonth": {
+                    "value": 30
+                },
+                "checkDigits": {
+                    "value": 2
+                },
+                "gender": {
+                    "value": "M"
+                },
+                "sequenceNumber": {
+                    "value": 1
+                },
+                "type": {
+                    "value": 1
+                },
+                "isBis": {
+                    "value": false
+                },
+                "isKnownBirthday": {
+                    "value": true
+                },
+                "isRijksregisternummer": {
+                    "value": true
+                },
+                "isSelfAssigned": {
+                    "value": false
+                },
+                "humanFormat": {
+                    "value": "04.02.30-001.02"
+                }
+            }
+        },
+        {
+            "id": "inspect-invalid-date-feb-29",
+            "input": "01022900166",
+            "out": {
+                "machineFormat": "01022900166",
+                "isValid": {
+                    "value": false
+                },
+                "birthday": {
+                    "value": "2001-02-29"
+                },
+                "birthYear": {
+                    "value": 2001
+                },
+                "birthMonth": {
+                    "value": 2
+                },
+                "birthDayOfMonth": {
+                    "value": 29
+                },
+                "checkDigits": {
+                    "value": 66
+                },
+                "gender": {
+                    "value": "M"
+                },
+                "sequenceNumber": {
+                    "value": 1
+                },
+                "type": {
+                    "value": 1
+                },
+                "isBis": {
+                    "value": false
+                },
+                "isKnownBirthday": {
+                    "value": true
+                },
+                "isRijksregisternummer": {
+                    "value": true
+                },
+                "isSelfAssigned": {
+                    "value": false
+                },
+                "humanFormat": {
+                    "value": "01.02.29-001.66"
+                }
+            }
+        },
+        {
+            "id": "inspect-invalid-date-april-31",
+            "input": "04043100183",
+            "out": {
+                "machineFormat": "04043100183",
+                "isValid": {
+                    "value": false
+                },
+                "birthday": {
+                    "value": "2004-04-31"
+                },
+                "birthYear": {
+                    "value": 2004
+                },
+                "birthMonth": {
+                    "value": 4
+                },
+                "birthDayOfMonth": {
+                    "value": 31
+                },
+                "checkDigits": {
+                    "value": 83
+                },
+                "gender": {
+                    "value": "M"
+                },
+                "sequenceNumber": {
+                    "value": 1
+                },
+                "type": {
+                    "value": 1
+                },
+                "isBis": {
+                    "value": false
+                },
+                "isKnownBirthday": {
+                    "value": true
+                },
+                "isRijksregisternummer": {
+                    "value": true
+                },
+                "isSelfAssigned": {
+                    "value": false
+                },
+                "humanFormat": {
+                    "value": "04.04.31-001.83"
+                }
+            }
+        },
+        {
+            "id": "inspect-sequence-zero",
+            "input": "83091700035",
+            "out": {
+                "machineFormat": "83091700035",
+                "isValid": {
+                    "value": false
+                },
+                "birthday": {
+                    "value": "1983-09-17"
+                },
+                "birthYear": {
+                    "value": 1983
+                },
+                "birthMonth": {
+                    "value": 9
+                },
+                "birthDayOfMonth": {
+                    "value": 17
+                },
+                "checkDigits": {
+                    "value": 35
+                },
+                "gender": {
+                    "value": "F"
+                },
+                "sequenceNumber": {
+                    "value": 0
+                },
+                "type": {
+                    "value": 1
+                },
+                "isBis": {
+                    "value": false
+                },
+                "isKnownBirthday": {
+                    "value": true
+                },
+                "isRijksregisternummer": {
+                    "value": true
+                },
+                "isSelfAssigned": {
+                    "value": false
+                },
+                "humanFormat": {
+                    "value": "83.09.17-000.35"
+                }
+            }
+        },
+        {
+            "id": "inspect-sequence-999",
+            "input": "83091799906",
+            "out": {
+                "machineFormat": "83091799906",
+                "isValid": {
+                    "value": false
+                },
+                "birthday": {
+                    "value": "1983-09-17"
+                },
+                "birthYear": {
+                    "value": 1983
+                },
+                "birthMonth": {
+                    "value": 9
+                },
+                "birthDayOfMonth": {
+                    "value": 17
+                },
+                "checkDigits": {
+                    "value": 6
+                },
+                "gender": {
+                    "value": "M"
+                },
+                "sequenceNumber": {
+                    "value": 999
+                },
+                "type": {
+                    "value": 1
+                },
+                "isBis": {
+                    "value": false
+                },
+                "isKnownBirthday": {
+                    "value": true
+                },
+                "isRijksregisternummer": {
+                    "value": true
+                },
+                "isSelfAssigned": {
+                    "value": false
+                },
+                "humanFormat": {
+                    "value": "83.09.17-999.06"
+                }
+            }
+        },
+        {
+            "id": "inspect-unknown-year-sequence-999",
+            "input": "00009999937",
+            "out": {
+                "machineFormat": "00009999937",
+                "isValid": {
+                    "value": false
+                },
+                "birthday": {
+                    "value": null
+                },
+                "birthYear": {
+                    "value": null
+                },
+                "birthMonth": {
+                    "value": null
+                },
+                "birthDayOfMonth": {
+                    "value": null
+                },
+                "checkDigits": {
+                    "value": 37
+                },
+                "gender": {
+                    "value": "M"
+                },
+                "sequenceNumber": {
+                    "value": 999
+                },
+                "type": {
+                    "value": 1
+                },
+                "isBis": {
+                    "value": false
+                },
+                "isKnownBirthday": {
+                    "value": false
+                },
+                "isRijksregisternummer": {
+                    "value": true
+                },
+                "isSelfAssigned": {
+                    "value": false
+                },
+                "humanFormat": {
+                    "value": "00.00.99-999.37"
+                }
+            }
+        },
+        {
+            "id": "inspect-birthday-garbage",
+            "input": "00000099968",
+            "out": {
+                "machineFormat": "00000099968",
+                "isValid": {
+                    "value": false
+                },
+                "birthday": {
+                    "value": null
+                },
+                "birthYear": {
+                    "value": null
+                },
+                "birthMonth": {
+                    "value": null
+                },
+                "birthDayOfMonth": {
+                    "value": null
+                },
+                "checkDigits": {
+                    "value": 68
+                },
+                "gender": {
+                    "value": "M"
+                },
+                "sequenceNumber": {
+                    "value": 999
+                },
+                "type": {
+                    "value": 1
+                },
+                "isBis": {
+                    "value": false
+                },
+                "isKnownBirthday": {
+                    "value": false
+                },
+                "isRijksregisternummer": {
+                    "value": true
+                },
+                "isSelfAssigned": {
+                    "value": false
+                },
+                "humanFormat": {
+                    "value": "00.00.00-999.68"
+                }
+            }
+        },
+        {
+            "id": "inspect-impossible-month-throws",
+            "input": "83131700162",
+            "out": {
+                "machineFormat": "83131700162",
+                "isValid": {
+                    "error": "SetBased\\Exception\\FallenException",
+                    "message": "Unknown or unexpected value '13' for 'month'."
+                },
+                "birthday": {
+                    "error": "SetBased\\Exception\\FallenException",
+                    "message": "Unknown or unexpected value '13' for 'month'."
+                },
+                "birthYear": {
+                    "error": "SetBased\\Exception\\FallenException",
+                    "message": "Unknown or unexpected value '13' for 'month'."
+                },
+                "birthMonth": {
+                    "error": "SetBased\\Exception\\FallenException",
+                    "message": "Unknown or unexpected value '13' for 'month'."
+                },
+                "birthDayOfMonth": {
+                    "error": "SetBased\\Exception\\FallenException",
+                    "message": "Unknown or unexpected value '13' for 'month'."
+                },
+                "checkDigits": {
+                    "value": 62
+                },
+                "gender": {
+                    "value": "M"
+                },
+                "sequenceNumber": {
+                    "value": 1
+                },
+                "type": {
+                    "error": "SetBased\\Exception\\FallenException",
+                    "message": "Unknown or unexpected value '13' for 'month'."
+                },
+                "isBis": {
+                    "value": false
+                },
+                "isKnownBirthday": {
+                    "error": "SetBased\\Exception\\FallenException",
+                    "message": "Unknown or unexpected value '13' for 'month'."
+                },
+                "isRijksregisternummer": {
+                    "value": false
+                },
+                "isSelfAssigned": {
+                    "value": false
+                },
+                "humanFormat": {
+                    "value": "83.13.17-001.62"
+                }
+            }
+        },
+        {
+            "id": "inspect-human-format",
+            "input": {
+                "value": "REDACTED-RRN"
+            },
+            "out": {
+                "machineFormat": "REDACTED-RRN",
+                "isValid": {
+                    "value": true
+                },
+                "birthday": {
+                    "value": "1983-09-17"
+                },
+                "birthYear": {
+                    "value": 1983
+                },
+                "birthMonth": {
+                    "value": 9
+                },
+                "birthDayOfMonth": {
+                    "value": 17
+                },
+                "checkDigits": {
+                    "value": 8
+                },
+                "gender": {
+                    "value": "M"
+                },
+                "sequenceNumber": {
+                    "value": 997
+                },
+                "type": {
+                    "value": 1
+                },
+                "isBis": {
+                    "value": false
+                },
+                "isKnownBirthday": {
+                    "value": true
+                },
+                "isRijksregisternummer": {
+                    "value": true
+                },
+                "isSelfAssigned": {
+                    "value": false
+                },
+                "humanFormat": {
+                    "value": "REDACTED-RRN"
+                }
+            }
+        },
+        {
+            "id": "inspect-spaces",
+            "input": {
+                "value": "REDACTED-RRN"
+            },
+            "out": {
+                "machineFormat": "REDACTED-RRN",
+                "isValid": {
+                    "value": true
+                },
+                "birthday": {
+                    "value": "1983-09-17"
+                },
+                "birthYear": {
+                    "value": 1983
+                },
+                "birthMonth": {
+                    "value": 9
+                },
+                "birthDayOfMonth": {
+                    "value": 17
+                },
+                "checkDigits": {
+                    "value": 8
+                },
+                "gender": {
+                    "value": "M"
+                },
+                "sequenceNumber": {
+                    "value": 997
+                },
+                "type": {
+                    "value": 1
+                },
+                "isBis": {
+                    "value": false
+                },
+                "isKnownBirthday": {
+                    "value": true
+                },
+                "isRijksregisternummer": {
+                    "value": true
+                },
+                "isSelfAssigned": {
+                    "value": false
+                },
+                "humanFormat": {
+                    "value": "REDACTED-RRN"
+                }
+            }
+        }
+    ]
+}
