@@ -1,0 +1,13 @@
+{
+    "name": "bowerbird-si/laravel-go-rijksregisternummer-conformance",
+    "description": "The PHP oracle for laravel-go-rijksregisternummer's conformance fixtures.",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "setbased/rijksregisternummer": "1.6.1"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}
