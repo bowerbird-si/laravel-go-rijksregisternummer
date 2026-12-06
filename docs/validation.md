@@ -121,13 +121,17 @@ func (f *ContactForm) Rules() validation.Rules {
 
 A filter bound with `QueryInto` is different in two ways:
 
-- The rule checks a default that is not blank. A `*string` that starts at a number passes `Any`; one
-  that starts at other text gives a 400.
+- The rule checks a default that is not blank, when validation falls back to it: a `*string` that
+  starts at a number passes `Any`; one that starts at other text gives a 400.
 - When a submitted value fails, Laravel drops that query parameter and validates again with the
-  default, and the other parameters stay. With `?national_number=not-a-number&page=3`,
-  `NationalNumber` is `nil` and `Page` is 3.
+  default. The other top-level parameters stay: with `?national_number=not-a-number&page=3`,
+  `NationalNumber` is `nil` and `Page` is 3. A field inside a nested struct is different: when it
+  fails, Laravel drops the whole struct's parameters, so
+  `?filter[national_number]=not-a-number&filter[page]=3&page=7` gives no number, `Filter.Page` 0 and
+  `Page` 7.
 
-An omitted `validation.Sometimes` field skips every rule there too.
+An omitted `validation.Sometimes` field skips every rule there too, as long as it starts without
+`Present`: one that starts at `Present: true` is checked like a submitted value.
 
 ## Field types
 
@@ -139,11 +143,11 @@ in the binder, before any rule runs, with "The national number field must be a s
 leading zero, as for a person born in 2004, is not valid JSON, and the request gets a 400. A field
 typed `any` holds whatever the JSON had, and the rules fail anything that is not a string.
 
-The binder gives the digits of a JSON number, as text, to any type with `UnmarshalText`. (It reads
-`time.Time` and dates itself.) So a rule cannot tell what the request sent for a field typed
-`rrn.Number` or for a named string type with its own `UnmarshalText`: every rule fails both when it
-runs. A `json.Number` field is filled from a string only, so a number fails in the binder first, with
-"The national number field must be a string."; the rules fail the field too.
+The binder gives the digits of a JSON number, as text, to any type on the generic `UnmarshalText`
+path. (It reads `time.Time` and dates itself.) So a rule cannot tell what the request sent for a
+field typed `rrn.Number` or for a named string type with its own `UnmarshalText`: every rule fails
+both when it runs. A `json.Number` field is filled from a string only, so a number fails in the
+binder first, with "The national number field must be a string."; the rules fail the field too.
 
 - In a form, bind the number as a `string`. After validation, `rrn.Parse` (after `Any`) or
   `rrn.ParseDigits` (after `Digits`) turns it into an `rrn.Number`.
@@ -152,12 +156,15 @@ runs. A `json.Number` field is filled from a string only, so a number fails in t
   `rule.Required` rejects it. Don't use a type with `UnmarshalText` for a number in a form.
 - A rule judges the value it is given, not where that value came from. `Any` accepts a typed field
   only when the request carries no input at all. So don't use a field typed `rrn.Number` in a filter
-  bound with `QueryInto`: as soon as the query has a parameter, `Any` fails the typed default, Laravel
-  drops every parameter, and the handler gets the starting values with a 200
-  (`?national_number=REDACTED-RRN&page=4` gives the default number and page 1). Bind the number as a
-  `*string`. An omitted `validation.Sometimes[rrn.Number]` field skips every rule, so the other
-  parameters stay; a submitted number is then rejected, and the default stays. `Digits` rejects a
-  typed field whenever the rule runs: it cannot know in which form the number was written.
+  bound with `QueryInto`: as soon as the query has a parameter, `Any` fails the typed default, and
+  the request either loses data or fails. With `NationalNumber` typed `rrn.Number`, `Page` starting
+  at 1 and `Any` on the number, `?national_number=REDACTED-RRN&page=4` gives a 200 with the default
+  number and page 1: Laravel dropped every parameter. Give `Page` `rule.Required`, and `?page=2`
+  gives a 400 with `Any`'s message, because a required parameter cannot be dropped. Bind the number
+  as a `*string`. An omitted `validation.Sometimes[rrn.Number]` field that starts without `Present`
+  skips every rule, so the other parameters stay; a submitted number is then rejected, and the
+  default stays. `Digits` rejects a typed field whenever the rule runs: it cannot know in which form
+  the number was written.
 - Without a request, `validation.Validate` on a struct you filled in yourself: `Any` accepts a typed
   field that holds a number, and rejects the zero `rrn.Number`, which `rule.Required` alone passes
   ([laravel/go-framework#461](https://github.com/laravel/go-framework/issues/461)).
