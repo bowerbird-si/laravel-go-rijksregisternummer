@@ -1,9 +1,27 @@
 # laravel-go-rijksregisternummer
 
-Go port of [`setbased/rijksregisternummer`](https://github.com/SetBased/php-rijksregisternummer): validate, format, parse and create Belgian national register numbers (rijksregisternummer, bis numbers) for Go and Laravel for Go. Community package, not affiliated with Laravel.
+Validate, format, parse and create Belgian national register numbers in Go and Laravel for Go, ported from setbased/rijksregisternummer.
+
+A port of [setbased/rijksregisternummer](https://github.com/SetBased/php-rijksregisternummer) 1.6.1.
+A number such as `REDACTED-RRN` has 11 digits: the birth date, a sequence number and two check
+digits. It is a rijksregisternummer, a bisnummer or a self-assigned number, told by the month digits.
+The `rrn` package parses, checks, formats, creates and stores numbers using the standard library only.
+The `rrnrule` package adds validation rules for Laravel for Go.
+
+A register number is personal data. `fmt` never prints one, no error message contains one, and the
+validation messages name the field, never the number. Every number in this guide is made up and cannot
+be anybody's.
+
+The package is a pre-release. Install it from the main branch:
+
+```sh
+go get github.com/bowerbird-si/laravel-go-rijksregisternummer@main
+```
 
 | If you want to… | Read |
 | --- | --- |
-| Install the package and use it for the first time | [Getting started](getting-started.md) |
-| Find the Go equivalent of a PHP call | [Migrating from PHP](migrating-from-php.md) |
+| Install the package, parse, check, create and store numbers, and send them as JSON | [Getting started](getting-started.md) |
+| Check a submitted number in a Laravel for Go form | [Validation in Laravel for Go](validation.md) |
+| Find the Go equivalent of a PHP call, and see where Go is stricter | [Migrating from PHP](migrating-from-php.md) |
+
 Community package, not affiliated with Laravel.

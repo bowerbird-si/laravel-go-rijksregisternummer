@@ -1,11 +1,255 @@
 # Getting started
 
-This page shows how to add laravel-go-rijksregisternummer to a project and where to go from there.
-
-Add the module:
+This page installs the module, then shows how to parse, check, create, format and store a national register number with the rrn package.
 
 ```sh
-go get github.com/bowerbird-si/laravel-go-rijksregisternummer
+go get github.com/bowerbird-si/laravel-go-rijksregisternummer@main
 ```
 
-Then follow the quick start in the [README](https://github.com/bowerbird-si/laravel-go-rijksregisternummer#quick-start).
+The module needs Go 1.27 or later. The `rrn` package imports the standard library only and has no
+configuration. Its name is `rrn`, shorter than the import path:
+
+```go
+import "github.com/bowerbird-si/laravel-go-rijksregisternummer"
+```
+
+Every number on this page is made up and cannot be anybody's: a full birth date comes with sequence
+997 or 998, which the register never reached for one day, and an incomplete birth date with a year in
+the 2090s.
+
+## The number
+
+A number is 11 ASCII digits, written `yy.mm.dd-nnn.cc`:
+
+| Digits | Meaning | In `REDACTED-RRN` |
+| --- | --- | --- |
+| 1-2 | The last two digits of the birth year | `83` |
+| 3-4 | The birth month, plus an offset that tells the kind of number | `09` |
+| 5-6 | The day of birth | `17` |
+| 7-9 | The sequence number, 1 to 998: odd for a man, even for a woman | `997` |
+| 10-11 | The check digits | `08` |
+
+The month digits tell the kind of number:
+
+| Month digits | Kind | Constant |
+| --- | --- | --- |
+| 00 to 12 | Rijksregisternummer | `rrn.KindRijksregisternummer` |
+| 20 to 32 | Bisnummer, gender unknown | `rrn.KindBisnummerUnknownGender` |
+| 40 to 52 | Bisnummer, gender known | `rrn.KindBisnummerKnownGender` |
+| 60 to 72 | Self-assigned number | `rrn.KindSelfAssigned` |
+
+Month digits of 00, 20, 40 or 60 mean the month of birth is unknown; the day digits can then be
+anything from 00 to 99. When the year digits are 00 as well, the year is unknown too.
+
+The check digits are 97 minus the remainder of the first nine digits divided by 97. For a person born
+in 2000 or later, 2,000,000,000 is added to the first nine digits first. The two formulas never give
+the same check digits, so the check digits also tell the century.
+
+Every `rrn.Number` other than the zero value holds a valid number. The zero value `rrn.Number{}` means
+"no number": `IsZero` reports it, `HumanFormat` and `Digits` return an empty string, and the getters
+return zero values and `false`. Values compare with `==`.
+
+## A number is personal data
+
+A register number identifies a person. The package keeps it out of logs unless you ask for it:
+
+```go
+n := rrn.MustParse("REDACTED-RRN")
+fmt.Println(n)               // xx.xx.xx-xxx.xx
+fmt.Printf("%#v\n", n)       // xx.xx.xx-xxx.xx
+fmt.Println(n.HumanFormat()) // REDACTED-RRN
+fmt.Println(n.Digits())      // REDACTED-RRN
+```
+
+- `String` and `GoString` return `xx.xx.xx-xxx.xx`, and an empty string for the zero value. A
+  `Number` inside a struct, a slice or an error message prints the same way.
+- `HumanFormat` returns `yy.mm.dd-nnn.cc` and `Digits` the 11 digits. Call them when the application
+  means to use or send the number.
+- No error message and no panic of the package contains the input. `MustParse` panics with the
+  error's message only.
+
+## Parse and check
+
+| Function | Accepts |
+| --- | --- |
+| `Parse` | The 11 digits after removing every dot, dash and space, wherever they are |
+| `ParseDigits` | Exactly 11 ASCII digits, nothing around them |
+
+```go
+a, err := rrn.Parse("REDACTED-RRN")   // the human format
+b, err := rrn.Parse("REDACTED-RRN")   // spaces
+c, err := rrn.ParseDigits("REDACTED-RRN") // the digits only
+```
+
+All three give the same number. `Parse` removes the same characters as PHP's default, so a tab, a
+newline or a slash stays and makes the text the wrong length. `Valid` and `ValidDigits` answer the same
+questions with a `bool`.
+
+When a number is rejected, the error says why. `Parse` and `ParseDigits` check in this order and report
+the first problem:
+
+| Error | Problem |
+| --- | --- |
+| `rrn.ErrInvalidLength` | Not 11 bytes long (after cleaning, for `Parse`) |
+| `rrn.ErrInvalidCharacters` | 11 bytes, and one is not an ASCII digit |
+| `rrn.ErrInvalidChecksum` | The check digits match neither formula |
+| `rrn.ErrInvalidMonth` | The month digits are outside 00-12, 20-32, 40-52 and 60-72 |
+| `rrn.ErrInvalidDate` | A known month, and a date that does not exist, such as 30 February |
+| `rrn.ErrSequenceOutOfRange` | The sequence number is 000 or 999 |
+
+```go
+n, err := rrn.ParseDigits(input)
+switch {
+case errors.Is(err, rrn.ErrInvalidLength), errors.Is(err, rrn.ErrInvalidCharacters):
+	// Not shaped like a number.
+case errors.Is(err, rrn.ErrInvalidChecksum):
+	// A typing error, most likely: "REDACTED-RRN" ends here.
+case err != nil:
+	// Shaped like a number, but no number is like it.
+default:
+	fmt.Println(n.Kind()) // rijksregisternummer
+}
+```
+
+Every error comes with the zero value.
+
+`MustParse` calls `Parse` and panics on an error. Use it for a number you know when you write the
+code, and in tests:
+
+```go
+var example = rrn.MustParse("REDACTED-RRN")
+```
+
+## Read the parts
+
+| Method | Returns | For `REDACTED-RRN` |
+| --- | --- | --- |
+| `Birthday` | An `rrn.Date` and `true`, or `false` when the month is unknown | `1983-09-17`, `true` |
+| `BirthYear` | The year and `true`, or `false` when the year is unknown | `1983`, `true` |
+| `BirthMonth` | A `time.Month` and `true`, or `false` when the month is unknown | `September`, `true` |
+| `BirthDayOfMonth` | The day and `true`, or `false` when the month is unknown | `17`, `true` |
+| `SequenceNumber` | 1 to 998 | `997` |
+| `CheckDigits` | 1 to 97 | `8` |
+| `Gender` | `rrn.GenderMale`, `rrn.GenderFemale` or `rrn.GenderUnknown` | `M` |
+| `Kind` | One of the four kinds | `rijksregisternummer` |
+| `IsRijksregisternummer`, `IsBis`, `IsSelfAssigned` | The kind, as a `bool` | `true`, `false`, `false` |
+| `IsKnownBirthday` | Whether the month of birth is known | `true` |
+
+`rrn.Date` prints as `YYYY-MM-DD`. `Gender` prints as `M`, `F` or an empty string, and `Kind` by its
+name. A bisnummer with unknown gender, such as `REDACTED-RRN`, has `rrn.GenderUnknown`; every other
+kind has the gender of its sequence number.
+
+When the month is unknown, only the year is known:
+
+```go
+n := rrn.MustParse("96.00.99-998.17")
+year, ok := n.BirthYear()   // 2096, true
+_, known := n.Birthday()    // false
+fmt.Println(n.IsKnownBirthday()) // false
+```
+
+## Create
+
+`Create` takes a birthday, a sequence number from 1 to 998 and a kind:
+
+```go
+n, err := rrn.Create(rrn.BornOn(1983, time.September, 17), 998, rrn.KindBisnummerUnknownGender)
+fmt.Println(n.HumanFormat()) // REDACTED-RRN
+```
+
+Make the birthday with one of three functions:
+
+| Function | Birthday | PHP's birthday text |
+| --- | --- | --- |
+| `rrn.BornOn(year, month, day)` | A known date | `'YYYY-MM-DD'` |
+| `rrn.BornInYear(year, dayDigits)` | A known year, an unknown month; `dayDigits` 0 to 99 fill the day digits | `'YYYY-00-DD'` |
+| `rrn.BornUnknown(dayDigits)` | An unknown year and month, the same as `BornInYear(1900, dayDigits)` | `'0000-00-DD'` |
+
+```go
+n, err := rrn.Create(rrn.BornInYear(2096, 99), 998, rrn.KindRijksregisternummer)
+fmt.Println(n.HumanFormat()) // 96.00.99-998.17
+```
+
+For the years 1900 and 2000 with an unknown month, the year digits are 00, and the year reads back as
+unknown, as in PHP.
+
+`Create` checks its input, in this order, and every number it returns passes `Parse`:
+
+| Error | Input |
+| --- | --- |
+| `rrn.ErrInvalidKind` | A `Kind` that is not one of the four constants |
+| `rrn.ErrInvalidDate` | The zero `rrn.Birth`, a date that does not exist, or day digits outside 0-99 for an unknown month |
+| `rrn.ErrYearOutOfRange` | A year outside 1900-2099 |
+| `rrn.ErrSequenceOutOfRange` | A sequence outside 1-998 |
+
+The zero `rrn.Birth` is reported before the year; a real birthday's year is checked before its date.
+
+`ComputeCheckDigits` takes the same arguments and returns the check digits as an `int`, 1 to 97. PHP
+returns them as two characters; `fmt.Sprintf("%02d", check)` writes them that way.
+
+## Clean and format
+
+`Clean` removes characters from text without checking it. `rrn.Separators` removes dots, dashes and
+spaces, PHP's default; `rrn.NonDigits` removes every byte that is not an ASCII digit:
+
+```go
+rrn.Clean("REDACTED-RRN", rrn.Separators) // REDACTED-RRN
+rrn.Clean("REDACTED-RRN", rrn.NonDigits)     // REDACTED-RRN
+```
+
+To parse after another cleaning than `Parse`'s, pass the cleaned text to `ParseDigits`:
+
+```go
+n, err := rrn.ParseDigits(rrn.Clean(input, rrn.NonDigits))
+```
+
+`Format` writes 11 ASCII digits as `yy.mm.dd-nnn.cc` and returns any other text unchanged. Like PHP's
+`format()`, it does not check the check digits: `Format("REDACTED-RRN")` is `83.09.17-997.09`.
+
+## JSON and text
+
+`rrn.Number` implements `encoding.TextMarshaler`, `encoding.TextAppender` and
+`encoding.TextUnmarshaler`, so it works as a JSON field:
+
+```go
+type Person struct {
+	Number rrn.Number `json:"number"`
+}
+```
+
+```json
+{"number":"REDACTED-RRN"}
+```
+
+- `MarshalText` writes the human format; the zero value writes an empty string. JSON and form data
+  therefore carry the number: putting a `Number` in a response is a decision to send personal data.
+- `UnmarshalText` reads what `Parse` reads, with or without separators. Empty text gives the zero value.
+- On an error, `UnmarshalText` leaves the variable as it was.
+
+To check a number that a client submits to a Laravel for Go app, bind it as a string instead; see
+[Validation in Laravel for Go](validation.md#field-types).
+
+## Databases
+
+`rrn.Number` implements `driver.Valuer` and `sql.Scanner`:
+
+- It is stored as the 11 digits, which fit a `CHAR(11)` column.
+- The zero value is stored as `NULL`, and `NULL` scans back to the zero value.
+- `Scan` reads what `Parse` reads, from a string or bytes. An empty string is `rrn.ErrInvalidLength`, so
+  an empty column never turns into `NULL` by being read and written back. Any other type is an error
+  that names the type, not the value.
+- On an error, `Scan` leaves the variable as it was.
+
+A database is a place where personal data stays for a long time. Store the number only where the
+application needs it.
+
+## Goroutines
+
+A `Number` copies by value, and its methods only read it, so copies can be used from several goroutines
+at once. `UnmarshalText` and `Scan` write into the variable they are called on: don't run them on one
+variable from two goroutines at once.
+
+## Next
+
+To check numbers submitted to a Laravel for Go app, see [Validation in Laravel for Go](validation.md).
+Coming from PHP, see [Migrating from PHP](migrating-from-php.md).

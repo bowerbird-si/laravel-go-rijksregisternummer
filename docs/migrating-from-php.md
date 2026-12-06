@@ -1,6 +1,127 @@
 # Migrating from PHP
 
-This page lists each setbased/rijksregisternummer call and its Go equivalent, for code moving from PHP.
+This page lists each setbased/rijksregisternummer 1.6.1 call with its Go equivalent, and the inputs where Go gives a different answer.
+
+```php
+use SetBased\Rijksregisternummer\Rijksregisternummer;
+use SetBased\Rijksregisternummer\RijksregisternummerHelper;
+```
+
+PHP has two APIs: static helpers on `RijksregisternummerHelper` that take the number as a string, and
+the `Rijksregisternummer` object. Go has one value type, `rrn.Number`, that holds a valid number, or is
+the zero value when there is none. Its methods are the object's getters, and the helpers become a
+parse followed by the same method.
+
+Every number on this page is made up and cannot be anybody's.
+
+## Parsing and validating
 
 | PHP | Go |
 | --- | --- |
+| `new Rijksregisternummer('REDACTED-RRN')` | `n, err := rrn.Parse("REDACTED-RRN")` |
+| `new Rijksregisternummer($v, '/\D/')` | `n, err := rrn.ParseDigits(rrn.Clean(v, rrn.NonDigits))` |
+| `new Rijksregisternummer($v, $anyOtherPattern)` | No counterpart: clean the text yourself, then call `rrn.ParseDigits` |
+| `UnexpectedValueException` from the constructor | An error: `errors.Is` tells which of the six checks failed |
+| `RijksregisternummerHelper::isValid('REDACTED-RRN')` | `rrn.ValidDigits("REDACTED-RRN")`, or `rrn.ParseDigits` for the reason |
+| `RijksregisternummerHelper::isValid(RijksregisternummerHelper::clean($v))` | `rrn.Valid(v)` |
+| `RijksregisternummerHelper::clean($v)` | `rrn.Clean(v, rrn.Separators)` |
+| `RijksregisternummerHelper::clean($v, '/\D/')` | `rrn.Clean(v, rrn.NonDigits)` |
+| `RijksregisternummerHelper::format('REDACTED-RRN')` | `rrn.Format("REDACTED-RRN")` |
+
+PHP's constructor puts the rejected text in its exception's message. Go's errors never contain the
+input, so an error can go into a log.
+
+`clean()` and `format()` also take `null` in PHP. Go takes a `string`; an empty string gives an empty
+string.
+
+## Formatting
+
+| PHP | Go |
+| --- | --- |
+| `(string)$n`, `$n->__toString()` | `n.HumanFormat()`. `n.String()` returns `xx.xx.xx-xxx.xx` |
+| `$n->humanFormat()` | `n.HumanFormat()` |
+| `$n->machineFormat()` | `n.Digits()` |
+
+A register number is personal data, so `fmt.Println(n)`, `%v` and `%#v` print `xx.xx.xx-xxx.xx`,
+never the number. Replace string interpolation such as `"Number: $n"` with a call to `HumanFormat`
+where the number is meant to appear.
+
+## Reading the parts
+
+Each getter exists on the object and as a helper that takes the 11 digits. Both become a method of
+`rrn.Number`:
+
+| PHP | Go |
+| --- | --- |
+| `getBirthday()`: `'1983-09-17'` or `null` | `n.Birthday()`: an `rrn.Date` and `true`, or `false`. `Date.String()` gives `"1983-09-17"` |
+| `getBirthYear()`: `int` or `null` | `n.BirthYear()`: `int, bool` |
+| `getBirthMonth()`: `int` or `null` | `n.BirthMonth()`: `time.Month, bool` |
+| `getBirthDayOfMonth()`: `int` or `null` | `n.BirthDayOfMonth()`: `int, bool` |
+| `getCheckDigits()` | `n.CheckDigits()` |
+| `getSequenceNumber()` | `n.SequenceNumber()` |
+| `getGender()`: `'M'`, `'F'` or `''` | `n.Gender()`: `rrn.GenderMale`, `rrn.GenderFemale` or `rrn.GenderUnknown`; `String()` gives PHP's letter |
+| `getType()` | `n.Kind()`; `int(n.Kind())` is PHP's number |
+| `isBis()` | `n.IsBis()` |
+| `isKnownBirthday()` | `n.IsKnownBirthday()` |
+| `isRijksregisternummer()` | `n.IsRijksregisternummer()` |
+| `isSelfAssigned()` | `n.IsSelfAssigned()` |
+| `RijksregisternummerHelper::getBirthday('REDACTED-RRN')` | `rrn.MustParse("REDACTED-RRN").Birthday()`, or `ParseDigits` with its error for input you don't control |
+
+PHP's helpers expect a clean, valid number and answer something for anything else. Go's methods only
+exist on a parsed number.
+
+## Constants
+
+| PHP | Go | Value |
+| --- | --- | --- |
+| `RijksregisternummerHelper::TYPE_RIJKSREGISTERNUMMER` | `rrn.KindRijksregisternummer` | 1 |
+| `RijksregisternummerHelper::TYPE_BISNUMMER_UNKNOWN_GENDER` | `rrn.KindBisnummerUnknownGender` | 2 |
+| `RijksregisternummerHelper::TYPE_BISNUMMER_KNOWN_GENDER` | `rrn.KindBisnummerKnownGender` | 4 |
+| `RijksregisternummerHelper::TYPE_SELF_ASSIGNED` | `rrn.KindSelfAssigned` | 5 |
+
+## Creating
+
+PHP takes the birthday as ISO text. Go takes an `rrn.Birth`:
+
+| PHP | Go |
+| --- | --- |
+| `RijksregisternummerHelper::create('1983-09-17', 997, RijksregisternummerHelper::TYPE_RIJKSREGISTERNUMMER)` | `rrn.Create(rrn.BornOn(1983, time.September, 17), 997, rrn.KindRijksregisternummer)`, then `n.Digits()` |
+| `Rijksregisternummer::create('1983-09-17', 997)` | `rrn.Create(rrn.BornOn(1983, time.September, 17), 997, rrn.KindRijksregisternummer)` |
+| `create('2096-00-99', 998)` | `rrn.Create(rrn.BornInYear(2096, 99), 998, rrn.KindRijksregisternummer)` |
+| `create('0000-00-37', …)` | `rrn.Create(rrn.BornUnknown(37), …)` |
+| `RijksregisternummerHelper::computeCheckDigits('1983-09-17', 997, 1)`: `'08'` | `rrn.ComputeCheckDigits(rrn.BornOn(1983, time.September, 17), 997, rrn.KindRijksregisternummer)`: `8` |
+
+The kind has no default in Go: pass `rrn.KindRijksregisternummer` where PHP's call leaves it out.
+`ComputeCheckDigits` returns an `int`; `fmt.Sprintf("%02d", check)` gives PHP's two characters.
+
+## Where Go is stricter
+
+| Input | PHP | Go |
+| --- | --- | --- |
+| `isValid('83131700162')`: check digits match, month 13 | Throws `FallenException` | `ValidDigits` is `false`; `ParseDigits` returns `rrn.ErrInvalidMonth` |
+| `isValid("REDACTED-RRN")` | `true` | `ValidDigits` is `false`; `ParseDigits` returns `rrn.ErrInvalidLength` |
+| `format("REDACTED-RRN")` | `'REDACTED-RRN'` | `Format` returns the text unchanged |
+| `new Rijksregisternummer("REDACTED-RRN")` | Keeps the newline in `machineFormat()` | `rrn.ErrInvalidLength` |
+| `create('2004-02-30', 998)` | A number `isValid()` rejects | `rrn.ErrInvalidDate` |
+| `create('1983-09-17', 0)` or `999` | A number `isValid()` rejects | `rrn.ErrSequenceOutOfRange` |
+| `create('1899-03-19', 998)` | `REDACTED-RRN`, which reads back as 1999 | `rrn.ErrYearOutOfRange` |
+| `create('2100-03-19', 998)` | `REDACTED-RRN`, which reads back as 2000 | `rrn.ErrYearOutOfRange` |
+| `create('not-a-date', 999)` | A number for an unknown birthday | Doesn't compile: the birthday is an `rrn.Birth` |
+| `create('1983-09-17', 997, 3)` | Throws `FallenException` | `rrn.ErrInvalidKind` |
+| `create('1983-09-17', -997)` | Text with a minus sign in it, which is not a number | `rrn.ErrSequenceOutOfRange` |
+
+PHP's object `Rijksregisternummer::create()` throws `UnexpectedValueException` where the helper makes
+something its own `isValid()` rejects, and returns the 1899 and 2100 numbers above as they are. Go
+returns the same typed error from `Create` and `ComputeCheckDigits`, and every number `Create` returns
+passes `Parse`.
+
+The zero `rrn.Birth` is `rrn.ErrInvalidDate`, so a birthday that was never set does not become a
+number for an unknown birthday.
+
+## Validation rules
+
+PHP's package has no Laravel validation rule. In Laravel for Go, `rrnrule.Any()` applies the
+constructor's check to a form field and `rrnrule.Digits()` applies `isValid()`. See
+[Validation in Laravel for Go](validation.md).
+
+The shared test cases and PHP's answers are in [`testdata/conformance`](../testdata/conformance).
