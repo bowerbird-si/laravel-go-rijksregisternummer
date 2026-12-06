@@ -491,10 +491,26 @@ func TestKeysWithDotsAndUnrelatedInput(t *testing.T) {
 		client.PostBody("/api"+path, "application/json", []byte(body)).AssertStatus(want)
 	}
 	post("/batch", `{"payments":{"invoice.2026":{"national_number":"`+digits+`"}}}`, 200)
-	post("/batch", `{"payments":{"invoice.2026":{"national_number":REDACTED-RRN}}}`, 422)
+	post("/batch", `{"payments":{"invoice.2026":{"national_number":`+digits+`}}}`, 422)
 	post("/batch", `{"payments":{"invoice.2026":{"national_number":"bad"}}}`, 422)
-	post("/item", `{"item":{"national_number":"`+digits+`"},"item.national_number":REDACTED-RRN}`, 200)
+	post("/item", `{"item":{"national_number":"`+digits+`"},"item.national_number":`+digits+`}`, 200)
 	post("/item", `{"item":{"national_number":"bad"},"item.national_number":"`+digits+`"}`, 422)
+}
+
+// TestANumberAsAMapKeyComesBackInTheErrors is the documented limit of the
+// messages. The rules' own messages name the field and never the number, but
+// the framework puts a submitted map key into its message and under errors.
+// So a form must not take a number as a key.
+func TestANumberAsAMapKeyComesBackInTheErrors(t *testing.T) {
+	client := newTestApp(t)
+	body := `{"payments":{"` + digits + `":{"national_number":"bad"}}}`
+	res := client.PostBody("/api/batch", "application/json", []byte(body))
+	if res.Status != 422 || !strings.Contains(res.Body, "field must be a valid Belgian national register number.") {
+		t.Fatalf("a bad number under a map key gave %d", res.Status)
+	}
+	if !strings.Contains(res.Body, digits) {
+		t.Error("the framework no longer puts a submitted map key into the 422: the guide's warning is out of date")
+	}
 }
 
 func TestMessages(t *testing.T) {

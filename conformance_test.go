@@ -16,8 +16,12 @@ import (
 // The PHP parity fixtures are copied unchanged from bowerbird-si/laravel-rust-rijksregisternummer
 // (see testdata/conformance/SOURCE). Each group file holds cases with an input and what PHP
 // returned for it, in the pinned PHP 8.4 image: {"value": …}, or {"error": class, "message": …}.
-// synthetic.json is the registry of every number in them: each was made from a made-up birthday,
-// sequence and type, by the rule the two ports share.
+// synthetic.json is the inventory of every number in them.
+//
+// Every case is checked twice: Go's answer must be what the oracle (oracle_test.go) says the
+// format asks, exactly, and then what PHP answered. Where the two differ, the case must be
+// recorded below as a divergence, and every recorded divergence must be met: a case that is
+// recorded but no longer differs is a stale record, and fails.
 
 const conformanceDir = "testdata/conformance"
 
@@ -76,56 +80,88 @@ func result(t *testing.T, c conformanceCase) phpResult {
 	return out
 }
 
-// divergences are the cases where Go deliberately answers differently from
-// PHP, with the reason. parity.toml and the README's "Differences from PHP"
-// name the same differences. A case listed here that PHP no longer answers
-// differently fails the test, so the record stays true.
-var divergences = map[string]string{
-	// rrn.helper.clean.custom_pattern: Clean takes a CleanMode, not a pattern.
-	"clean-custom-pattern":    "Go has no pattern parameter",
-	"clean-malformed-pattern": "Go has no pattern parameter",
-	// rrn.helper.is_valid.impossible_month: PHP throws.
-	"validate-impossible-month-throws": "Go returns false",
-	// rrn.helper.is_valid.trailing_newline: 11 digits exactly.
-	"validate-trailing-newline":  "Go returns false",
-	"format-trailing-newline":    "Go returns the text unchanged",
-	"construct-trailing-newline": "Go rejects the text",
-	// rrn.helper.create.invalid_input and rrn.object.create.invalid_input.
-	"create-invalid-date-feb-30":       "Go returns ErrInvalidDate",
-	"create-invalid-date-feb-29":       "Go returns ErrInvalidDate",
-	"create-invalid-date-april-31":     "Go returns ErrInvalidDate",
-	"create-sequence-zero":             "Go returns ErrSequenceOutOfRange",
-	"create-sequence-999":              "Go returns ErrSequenceOutOfRange",
-	"create-sequence-negative":         "Go returns ErrSequenceOutOfRange",
-	"create-sequence-minus-one":        "Go returns ErrSequenceOutOfRange",
-	"create-sequence-1000":             "Go returns ErrSequenceOutOfRange",
-	"create-unknown-year-sequence-999": "Go returns ErrSequenceOutOfRange",
-	"create-invalid-month-13":          "Go returns ErrInvalidDate",
-	"create-birthday-garbage":          "Go has no garbage birthday: the zero Birth is ErrInvalidDate",
-	"create-birthday-empty":            "Go has no empty birthday: the zero Birth is ErrInvalidDate",
-	"create-year-1899":                 "Go returns ErrYearOutOfRange",
-	"create-year-2100":                 "Go returns ErrYearOutOfRange",
-	"create-type-zero":                 "Go returns ErrInvalidKind",
-	"create-type-three":                "Go returns ErrInvalidKind",
-	"create-type-negative":             "Go returns ErrInvalidKind",
-	// rrn.object.construct.custom_pattern.
-	"construct-custom-pattern-removes-digits": "Go has no pattern parameter",
-	"construct-custom-pattern-arabic-indic":   "Go has no pattern parameter",
-	"construct-malformed-pattern":             "Go has no pattern parameter",
-	// rrn.object.construct: PHP throws for an impossible month, Go returns an error.
-	"construct-impossible-month": "Go returns ErrInvalidMonth",
+// divergence is a case where Go answers differently from PHP on purpose.
+// parity.toml and the README's "Differences from PHP" name the same cases.
+type divergence struct {
+	reason string
+	// noCounterpart: Go has no call for this input at all, such as a cleaning
+	// pattern. There is nothing to run, and nothing to compare.
+	noCounterpart bool
 }
 
-// differs records that case id is a divergence, and fails when PHP's recorded
-// outcome no longer differs from Go's.
-func differs(t *testing.T, id, phpAnswer, goAnswer string) {
+var divergences = map[string]divergence{
+	// rrn.helper.clean.custom_pattern: Clean takes a CleanMode, not a pattern.
+	"clean-custom-pattern":    {reason: "Go has no pattern parameter", noCounterpart: true},
+	"clean-malformed-pattern": {reason: "Go has no pattern parameter", noCounterpart: true},
+	// rrn.helper.is_valid.impossible_month: PHP throws.
+	"validate-impossible-month-throws": {reason: "Go returns false"},
+	// rrn.helper.is_valid.trailing_newline: 11 digits exactly.
+	"validate-trailing-newline":  {reason: "Go returns false"},
+	"format-trailing-newline":    {reason: "Go returns the text unchanged"},
+	"construct-trailing-newline": {reason: "Go rejects the text"},
+	// rrn.helper.create.invalid_input and rrn.object.create.invalid_input.
+	"create-invalid-date-feb-30":       {reason: "Go returns ErrInvalidDate"},
+	"create-invalid-date-feb-29":       {reason: "Go returns ErrInvalidDate"},
+	"create-invalid-date-april-31":     {reason: "Go returns ErrInvalidDate"},
+	"create-sequence-zero":             {reason: "Go returns ErrSequenceOutOfRange"},
+	"create-sequence-999":              {reason: "Go returns ErrSequenceOutOfRange"},
+	"create-sequence-negative":         {reason: "Go returns ErrSequenceOutOfRange"},
+	"create-sequence-minus-one":        {reason: "Go returns ErrSequenceOutOfRange"},
+	"create-sequence-1000":             {reason: "Go returns ErrSequenceOutOfRange"},
+	"create-unknown-year-sequence-999": {reason: "Go returns ErrSequenceOutOfRange"},
+	"create-invalid-month-13":          {reason: "Go returns ErrInvalidDate"},
+	"create-birthday-garbage":          {reason: "Go has no garbage birthday: the zero Birth is ErrInvalidDate"},
+	"create-birthday-empty":            {reason: "Go has no empty birthday: the zero Birth is ErrInvalidDate"},
+	"create-year-1899":                 {reason: "Go returns ErrYearOutOfRange"},
+	"create-year-2100":                 {reason: "Go returns ErrYearOutOfRange"},
+	"create-type-zero":                 {reason: "Go returns ErrInvalidKind"},
+	"create-type-three":                {reason: "Go returns ErrInvalidKind"},
+	"create-type-negative":             {reason: "Go returns ErrInvalidKind"},
+	// rrn.object.construct.custom_pattern.
+	"construct-custom-pattern-removes-digits": {reason: "Go has no pattern parameter", noCounterpart: true},
+	"construct-malformed-pattern":             {reason: "Go has no pattern parameter", noCounterpart: true},
+	// rrn.object.construct: PHP throws for an impossible month, Go returns an error.
+	"construct-impossible-month": {reason: "Go returns ErrInvalidMonth"},
+	// The object's getters throw for an impossible month, as isValid does. Go
+	// names it in Parse's error, and has no number to call the getters on.
+	"inspect-impossible-month-throws": {reason: "Go returns ErrInvalidMonth from Parse"},
+}
+
+// exercised holds the divergences the tests met in this run.
+var exercised = map[string]bool{}
+
+// differs records that Go answered case id differently from PHP, and fails
+// unless the record says so. Go's own answer has been checked by the caller.
+func differs(t *testing.T, id string) {
 	t.Helper()
-	reason, listed := divergences[id]
+	d, listed := divergences[id]
 	if !listed {
-		t.Fatalf("case %q: Go answered %q where PHP answers %q, and the case is not recorded as a divergence",
-			id, goAnswer, phpAnswer)
+		t.Fatalf("case %q: Go answers differently from PHP, and the case is not recorded as a divergence", id)
 	}
-	t.Logf("differs from PHP by design (%s): PHP %s, Go %s", reason, phpAnswer, goAnswer)
+	if d.noCounterpart {
+		t.Fatalf("case %q: the record says Go has no counterpart, but a Go call answered it", id)
+	}
+	exercised[id] = true
+}
+
+// noCounterpart records that Go has no call for case id, and fails unless the
+// record says so.
+func noCounterpart(t *testing.T, id string) {
+	t.Helper()
+	d, listed := divergences[id]
+	if !listed || !d.noCounterpart {
+		t.Fatalf("case %q: Go has no counterpart for this input, and the record does not say so", id)
+	}
+	exercised[id] = true
+}
+
+// sameError reports whether err is the expected error: both nil, or err wraps
+// the expected sentinel.
+func sameError(err, expected error) bool {
+	if expected == nil {
+		return err == nil
+	}
+	return errors.Is(err, expected)
 }
 
 // sameNumber fails unless the Go number equals PHP's machine format.
@@ -136,7 +172,7 @@ func sameNumber(t *testing.T, id string, n rrn.Number, php phpResult) {
 		t.Fatalf("case %q: PHP did not return a number: %s %s", id, php.Error, php.Message)
 	}
 	if got := n.Digits(); got != want {
-		t.Fatalf("case %q: Go returned %s, PHP returned %s", id, got, want)
+		t.Fatalf("case %q: Go and PHP made different numbers", id)
 	}
 }
 
@@ -155,21 +191,25 @@ func TestConformanceClean(t *testing.T) {
 			if input.Value != nil {
 				text = *input.Value
 			}
-
-			var want string
-			if err := json.Unmarshal(php.Value, &want); err != nil {
-				t.Fatalf("case %q: PHP's clean returned %s", c.ID, php.Value)
-			}
 			if strings.HasPrefix(input.Mode, "pattern:") {
-				differs(t, c.ID, "pattern "+strings.TrimPrefix(input.Mode, "pattern:"), "CleanMode")
+				// Clean takes a CleanMode, not a pattern: there is no Go call.
+				noCounterpart(t, c.ID)
 				return
 			}
 			mode := rrn.Separators
 			if input.Mode == "non_digits" {
 				mode = rrn.NonDigits
 			}
-			if got := rrn.Clean(text, mode); got != want {
-				t.Fatalf("case %q: Clean(%q, %s) = %q, PHP returned %q", c.ID, text, input.Mode, got, want)
+			got := rrn.Clean(text, mode)
+			if got != cleanOracle(text, mode) {
+				t.Fatalf("case %q: Clean does not do what it documents", c.ID)
+			}
+			var want string
+			if err := json.Unmarshal(php.Value, &want); err != nil {
+				t.Fatalf("case %q: PHP's clean returned %s", c.ID, php.Value)
+			}
+			if got != want {
+				differs(t, c.ID)
 			}
 		})
 	}
@@ -183,23 +223,22 @@ func TestConformanceFormat(t *testing.T) {
 				t.Fatal(err)
 			}
 			php := result(t, c)
-			var want *string
-			if err := json.Unmarshal(php.Value, &want); err != nil {
-				t.Fatal(err)
-			}
 			text := ""
 			if input != nil {
 				text = *input
 			}
-			// PHP also takes null and returns it; Go takes a string, and "" is "".
-			if input == nil || want == nil {
-				if text != "" || want != nil && *want != "" {
-					t.Fatalf("case %q: Go has no null: %q against %v", c.ID, text, want)
-				}
-				return
+			// PHP also takes null and returns it. Go takes a string, and ""
+			// gives "": Format is called for that case too.
+			want := ""
+			if err := json.Unmarshal(php.Value, &want); err != nil {
+				t.Fatalf("case %q: PHP's format returned %s", c.ID, php.Value)
 			}
-			if got := rrn.Format(text); got != *want {
-				differs(t, c.ID, *want, got)
+			got := rrn.Format(text)
+			if got != formatOracle(text) {
+				t.Fatalf("case %q: Format does not do what it documents", c.ID)
+			}
+			if got != want {
+				differs(t, c.ID)
 			}
 		})
 	}
@@ -213,25 +252,21 @@ func TestConformanceValidate(t *testing.T) {
 				t.Fatal(err)
 			}
 			php := result(t, c)
-			got := rrn.ValidDigits(input)
-			if php.threw() || got != phpBool(t, php) {
-				differs(t, c.ID, phpAnswer(php), strconv.FormatBool(got))
-			}
-			// ParseDigits says the same as ValidDigits, and names the cause
-			// where PHP rejects.
+			expected := parseError(input, false)
+			valid := rrn.ValidDigits(input)
 			_, err := rrn.ParseDigits(input)
+			if valid != (expected == nil) || !sameError(err, expected) {
+				t.Fatalf("case %q: ValidDigits and ParseDigits do not do what they document", c.ID)
+			}
 			switch {
-			case got:
-				if err != nil {
-					t.Fatalf("case %q: ParseDigits: %v", c.ID, err)
-				}
 			case php.threw():
-				// PHP throws for an impossible month; Go names it.
-				if !errors.Is(err, rrn.ErrInvalidMonth) {
-					t.Fatalf("case %q: ParseDigits error = %v, want ErrInvalidMonth", c.ID, err)
+				// PHP throws for an impossible month; Go answers false.
+				if expected != rrn.ErrInvalidMonth {
+					t.Fatalf("case %q: PHP threw where the format's month check passes", c.ID)
 				}
-			case err == nil:
-				t.Fatalf("case %q: ParseDigits accepted what Go and PHP reject", c.ID)
+				differs(t, c.ID)
+			case phpBool(t, php) != valid:
+				differs(t, c.ID)
 			}
 		})
 	}
@@ -244,13 +279,6 @@ func phpBool(t *testing.T, r phpResult) bool {
 		t.Fatalf("PHP returned %s, not a boolean", r.Value)
 	}
 	return b
-}
-
-func phpAnswer(r phpResult) string {
-	if r.threw() {
-		return "throws " + r.Error
-	}
-	return string(r.Value)
 }
 
 // textOf reads a case input that is text, or an object with a value and an
@@ -274,46 +302,48 @@ func textOf(t *testing.T, c conformanceCase) (text string, pattern string) {
 	return text, input.Pattern
 }
 
-// construct is PHP's new Rijksregisternummer($v, $formattingCharacters). It
-// fails the test for a pattern Go has no counterpart for.
-func construct(t *testing.T, c conformanceCase) (rrn.Number, error) {
+// construct is PHP's new Rijksregisternummer($v, $formattingCharacters) for the
+// patterns Go has a counterpart for. It also gives the error the format asks
+// for. For another pattern it calls noCounterpart and returns false.
+func construct(t *testing.T, c conformanceCase) (n rrn.Number, err error, expected error, ok bool) {
+	t.Helper()
 	text, pattern := textOf(t, c)
 	switch pattern {
 	case "", `/[.\-\ ]/`:
-		return rrn.Parse(text)
+		// PHP's default pattern: Parse.
+		expected = parseError(text, true)
+		n, err = rrn.Parse(text)
 	case `/\D/`:
-		return rrn.ParseDigits(rrn.Clean(text, rrn.NonDigits))
+		expected = parseError(cleanOracle(text, rrn.NonDigits), false)
+		n, err = rrn.ParseDigits(rrn.Clean(text, rrn.NonDigits))
+	default:
+		noCounterpart(t, c.ID)
+		return rrn.Number{}, nil, nil, false
 	}
-	t.Fatalf("case %q: PHP's pattern %q has no Go counterpart", c.ID, pattern)
-	return rrn.Number{}, nil
+	return n, err, expected, true
 }
 
 func TestConformanceConstruct(t *testing.T) {
 	for _, c := range readGroup(t, "construct") {
 		t.Run(c.ID, func(t *testing.T) {
 			php := result(t, c) // {"value": {machineFormat, humanFormat, toString}} or an error
-			if _, pattern := textOf(t, c); pattern != "" && pattern != `/\D/` && pattern != `/[.\-\ ]/` {
-				differs(t, c.ID, phpAnswer(php), "Parse takes no pattern")
+			n, err, expected, ok := construct(t, c)
+			if !ok {
 				return
 			}
-			n, err := construct(t, c)
-			if php.threw() {
-				// PHP throws UnexpectedValueException for a text that is not a
-				// number, as Go returns an error. For an impossible month it
-				// throws FallenException: Go names the cause.
-				if err == nil {
-					t.Fatalf("case %q: Go built %s where PHP throws %s", c.ID, n.Digits(), php.Error)
+			if !sameError(err, expected) {
+				t.Fatalf("case %q: Parse does not do what it documents", c.ID)
+			}
+			// PHP's UnexpectedValueException for a text that is not a number is
+			// Go's error: that is parity. A FallenException, or a number Go
+			// rejects, is a divergence.
+			if php.threw() != (err != nil) || php.Error == "SetBased\\Exception\\FallenException" {
+				if php.Error == "SetBased\\Exception\\FallenException" && expected != rrn.ErrInvalidMonth {
+					t.Fatalf("case %q: PHP throws FallenException where Go does not name the month", c.ID)
 				}
-				if php.Error == "SetBased\\Exception\\FallenException" && !errors.Is(err, rrn.ErrInvalidMonth) {
-					t.Fatalf("case %q: Parse error = %v, want ErrInvalidMonth", c.ID, err)
-				}
-				if _, listed := divergences[c.ID]; listed {
-					differs(t, c.ID, "throws "+php.Error, err.Error())
-				}
-				return
+				differs(t, c.ID)
 			}
 			if err != nil {
-				differs(t, c.ID, phpAnswer(php), err.Error())
 				return
 			}
 			sameNumber(t, c.ID, n, phpResult{Value: field(t, php, "machineFormat")})
@@ -325,12 +355,12 @@ func TestConformanceConstruct(t *testing.T) {
 				t.Fatal(err)
 			}
 			if got := n.HumanFormat(); got != human || human != toString {
-				t.Fatalf("case %q: HumanFormat = %q, PHP returned %q (__toString %q)", c.ID, got, human, toString)
+				t.Fatalf("case %q: HumanFormat differs from PHP's humanFormat or __toString", c.ID)
 			}
 			// __toString gives the number. Go's String never does: a number is
 			// personal data (rrn.object.to_string). HumanFormat has it.
 			if n.String() != "xx.xx.xx-xxx.xx" {
-				t.Fatalf("case %q: String = %q, want the redacted form", c.ID, n.String())
+				t.Fatalf("case %q: String is not the redacted form", c.ID)
 			}
 		})
 	}
@@ -374,29 +404,28 @@ func TestConformanceInspect(t *testing.T) {
 	for _, c := range readGroup(t, "inspect") {
 		t.Run(c.ID, func(t *testing.T) {
 			raw := rawResults(t, c)
-			n, err := construct(t, c)
+			text, _ := textOf(t, c)
+			expected := parseError(text, true)
+			n, err := rrn.Parse(text)
+			if !sameError(err, expected) {
+				t.Fatalf("case %q: Parse does not do what it documents", c.ID)
+			}
 			valid := outcome(t, c.ID, "isValid", raw["isValid"])
-			if valid.threw() || !phpBool(t, valid) {
-				// PHP's getters answer for a number isValid rejects, and throw
-				// for an impossible month. Go has no such number: it says why.
-				if err == nil {
-					t.Fatalf("case %q: Go built %s, which PHP's isValid rejects", c.ID, n.Digits())
+			switch {
+			case valid.threw():
+				if expected != rrn.ErrInvalidMonth {
+					t.Fatalf("case %q: PHP threw where the format's month check passes", c.ID)
 				}
-				want := rrn.ErrInvalidDate
-				switch {
-				case valid.threw():
-					want = rrn.ErrInvalidMonth
-				// 00000099968 (inspect-birthday-garbage) has a day of 00 and a sequence of 999: Go names the sequence.
-				case strings.Contains(c.ID, "sequence"), c.ID == "inspect-birthday-garbage":
-					want = rrn.ErrSequenceOutOfRange
-				}
-				if !errors.Is(err, want) {
-					t.Fatalf("case %q: Parse error = %v, want %v", c.ID, err, want)
-				}
-				return
+				differs(t, c.ID)
+			case phpBool(t, valid) != (err == nil):
+				differs(t, c.ID)
 			}
 			if err != nil {
-				t.Fatal(err)
+				// PHP's getters answer for a number isValid rejects, and throw
+				// for an impossible month. Go has no such number: the error
+				// above is its whole answer. The getters of an unknown birth
+				// year are covered inside the package (number_internal_test.go).
+				return
 			}
 			sameNumber(t, c.ID, n, phpResult{Value: raw["machineFormat"]})
 			assertGetters(t, c.ID, n, raw)
@@ -422,7 +451,7 @@ func assertGetters(t *testing.T, id string, n rrn.Number, raw map[string]json.Ra
 			want = int(f)
 		}
 		if want != got {
-			t.Fatalf("case %q: %s = %#v, PHP returned %#v", id, name, got, want)
+			t.Fatalf("case %q: %s differs from PHP's", id, name)
 		}
 	}
 	check("humanFormat", n.HumanFormat())
@@ -461,26 +490,35 @@ func assertGetters(t *testing.T, id string, n rrn.Number, raw map[string]json.Ra
 	check("isSelfAssigned", n.IsSelfAssigned())
 }
 
-// birthFromISO is PHP's create() reading a YYYY-MM-DD string: month 00 means
-// an unknown month, year 0000 an unknown year.
-func birthFromISO(birthday string) (rrn.Birth, bool) {
+// birthParts reads the birthday of a create case as PHP's create() does:
+// YYYY-MM-DD, with month 00 for an unknown month and year 0000 for an unknown
+// year. A birthday that is not a date gives isDate false.
+func birthParts(birthday string) (year, month, day int, monthUnknown, isDate bool) {
 	parts := strings.Split(birthday, "-")
 	if len(parts) != 3 {
-		return rrn.Birth{}, false
+		return 0, 0, 0, false, false
 	}
-	year, errYear := strconv.Atoi(parts[0])
-	month, errMonth := strconv.Atoi(parts[1])
-	day, errDay := strconv.Atoi(parts[2])
-	if errYear != nil || errMonth != nil || errDay != nil {
-		return rrn.Birth{}, false
+	var ok [3]bool
+	year, ok[0] = atoiOrZero(parts[0])
+	month, ok[1] = atoiOrZero(parts[1])
+	day, ok[2] = atoiOrZero(parts[2])
+	if !(ok[0] && ok[1] && ok[2]) {
+		return 0, 0, 0, false, false
 	}
+	return year, month, day, month == 0, true
+}
+
+// birth is the Go form of a birthday PHP's create() takes.
+func birth(year, month, day int, monthUnknown, isDate bool) rrn.Birth {
 	switch {
-	case year == 0 && month == 0:
-		return rrn.BornUnknown(day), true
-	case month == 0:
-		return rrn.BornInYear(year, day), true
+	case !isDate:
+		return rrn.Birth{}
+	case year == 0 && monthUnknown:
+		return rrn.BornUnknown(day)
+	case monthUnknown:
+		return rrn.BornInYear(year, day)
 	}
-	return rrn.BornOn(year, time.Month(month), day), true
+	return rrn.BornOn(year, time.Month(month), day)
 }
 
 func TestConformanceCreate(t *testing.T) {
@@ -500,42 +538,33 @@ func TestConformanceCreate(t *testing.T) {
 			if input.Type != nil {
 				typeNumber = *input.Type
 			}
-			kind := rrn.Kind(typeNumber)
-			birth, isDate := birthFromISO(input.Birthday)
+			year, month, day, monthUnknown, isDate := birthParts(input.Birthday)
+			b := birth(year, month, day, monthUnknown, isDate)
+
+			// Go's answer, exactly: the first check Create documents, from the
+			// inputs, without the package.
+			expected := createError(isDate, year, month, day, input.Sequence, typeNumber, monthUnknown)
+			n, err := rrn.Create(b, input.Sequence, rrn.Kind(typeNumber))
+			_, errCheck := rrn.ComputeCheckDigits(b, input.Sequence, rrn.Kind(typeNumber))
+			if !sameError(err, expected) || !sameError(errCheck, expected) {
+				t.Fatalf("case %q: Create or ComputeCheckDigits does not do what it documents", c.ID)
+			}
+			if err == nil && n.Digits() != createOracle(year, month, day, input.Sequence, typeNumber, monthUnknown) {
+				t.Fatalf("case %q: Create did not make the number the format makes", c.ID)
+			}
 
 			// PHP's helper: {"value": digits, "isValid": {value: bool}}, or an error.
-			helperRaw := raw["helper"]
-			helper := outcome(t, c.ID, "helper", helperRaw)
-			helperThrew := helper.threw()
-			helperValid := false
-			if !helperThrew && helper.hasValue() {
-				check := outcome(t, c.ID, "helper.isValid", field(t, phpResult{Value: helperRaw}, "isValid"))
-				helperValid = !check.threw() && phpBool(t, check)
+			helper := outcome(t, c.ID, "helper", raw["helper"])
+			switch {
+			case helper.threw():
+				// PHP throws; Go returns a typed error.
+				differs(t, c.ID)
+			case helper.hasValue() != (err == nil):
+				// PHP makes a number of whatever it is given. Go's typed error
+				// is asserted above.
+				differs(t, c.ID)
 			}
-			if helperThrew || !helper.hasValue() || !helperValid {
-				// PHP makes a number of whatever it is given, or throws. Go
-				// rejects the input with a typed error.
-				differs(t, c.ID, phpAnswer(helper), "an error")
-				n, err := rrn.Create(birth, input.Sequence, kind)
-				if err == nil || !n.IsZero() {
-					t.Fatalf("case %q: Create returned %s for input Go must reject", c.ID, n.Digits())
-				}
-				if want := rejectedBy(c.ID, isDate); !errors.Is(err, want) {
-					t.Fatalf("case %q: Create error = %v, want %v", c.ID, err, want)
-				}
-				if _, err := rrn.ComputeCheckDigits(birth, input.Sequence, kind); !errors.Is(err, rejectedBy(c.ID, isDate)) {
-					t.Fatalf("case %q: ComputeCheckDigits error = %v", c.ID, err)
-				}
-				return
-			}
-
-			n, err := rrn.Create(birth, input.Sequence, kind)
 			if err != nil {
-				// PHP makes a valid number for a year that reads back as another century.
-				differs(t, c.ID, phpAnswer(helper), err.Error())
-				if want := rejectedBy(c.ID, isDate); !errors.Is(err, want) {
-					t.Fatalf("case %q: Create error = %v, want %v", c.ID, err, want)
-				}
 				return
 			}
 			sameNumber(t, c.ID, n, helper)
@@ -547,46 +576,28 @@ func TestConformanceCreate(t *testing.T) {
 				t.Fatal(err)
 			}
 			if got := n.HumanFormat(); got != human {
-				t.Fatalf("case %q: HumanFormat = %q, PHP's object gives %q", c.ID, got, human)
+				t.Fatalf("case %q: HumanFormat differs from PHP's object", c.ID)
 			}
 			// PHP's computeCheckDigits returns two characters.
 			var check string
 			if err := json.Unmarshal(outcome(t, c.ID, "checkDigits", raw["checkDigits"]).Value, &check); err != nil {
 				t.Fatal(err)
 			}
-			gotCheck, err := rrn.ComputeCheckDigits(birth, input.Sequence, kind)
-			if err != nil || fmtTwoDigits(gotCheck) != check {
-				t.Fatalf("case %q: ComputeCheckDigits = %02d, %v; PHP returned %q", c.ID, gotCheck, err, check)
+			gotCheck, _ := rrn.ComputeCheckDigits(b, input.Sequence, rrn.Kind(typeNumber))
+			if got := strconv.Itoa(gotCheck/10%10) + strconv.Itoa(gotCheck%10); got != check {
+				t.Fatalf("case %q: ComputeCheckDigits differs from PHP's", c.ID)
 			}
 		})
 	}
 }
 
-// rejectedBy is the error Go gives for a create case whose input PHP accepts.
-// The order of Create's checks decides it: kind, the zero Birth, year, date,
-// sequence.
-func rejectedBy(id string, isDate bool) error {
-	switch {
-	case strings.Contains(id, "type-"):
-		return rrn.ErrInvalidKind
-	case id == "create-unknown-year-sequence-999":
-		// The year is 2000 and day 99 is an unknown day: only the sequence is wrong.
-		return rrn.ErrSequenceOutOfRange
-	case strings.Contains(id, "year-"):
-		return rrn.ErrYearOutOfRange
-	case strings.Contains(id, "sequence-"):
-		return rrn.ErrSequenceOutOfRange
-	case strings.Contains(id, "invalid-date"), strings.Contains(id, "invalid-month"):
-		return rrn.ErrInvalidDate
-	case !isDate:
-		// PHP read the birthday as zeros and made a number for an unknown
-		// birthday. Go's zero Birth is rejected: an unknown birthday is said
-		// with BornInYear or BornUnknown.
-		return rrn.ErrInvalidDate
+// TestEveryDivergenceIsExercised runs after the conformance tests, which are
+// above it in this file. A recorded case that none of them met no longer
+// differs, or is no longer in the fixtures: the record is stale.
+func TestEveryDivergenceIsExercised(t *testing.T) {
+	for id := range divergences {
+		if !exercised[id] {
+			t.Errorf("case %q is recorded as a divergence, but no conformance test met it as one: the record is stale", id)
+		}
 	}
-	return nil
-}
-
-func fmtTwoDigits(n int) string {
-	return strconv.Itoa(n/10%10) + strconv.Itoa(n%10)
 }
