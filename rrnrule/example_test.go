@@ -2,6 +2,7 @@ package rrnrule_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -60,6 +61,11 @@ func ExampleRoute() {
 	}
 	defer app.Close()
 
+	// The 422 response is read by field: the order of the two keys is not fixed.
+	type failure struct {
+		Message string              `json:"message"`
+		Errors  map[string][]string `json:"errors"`
+	}
 	for _, body := range []string{`{"national_number":"83091799708"}`, `{"national_number":"83091799709"}`} {
 		request := httptest.NewRequest(http.MethodPost, "/api/registrations", strings.NewReader(body))
 		request.Header.Set("Content-Type", "application/json")
@@ -67,9 +73,17 @@ func ExampleRoute() {
 		request.Header.Set("Sec-Fetch-Site", "same-origin")
 		response := httptest.NewRecorder()
 		app.ServeHTTP(response, request)
-		fmt.Println(response.Code, response.Body.String())
+		if response.Code == http.StatusOK {
+			fmt.Println(response.Code, response.Body.String())
+			continue
+		}
+		var rejected failure
+		if err := json.Unmarshal(response.Body.Bytes(), &rejected); err != nil {
+			panic(err)
+		}
+		fmt.Println(response.Code, rejected.Message, rejected.Errors["national_number"])
 	}
 	// Output:
 	// 200 1983
-	// 422 {"message":"The national number field must be an 11-digit Belgian national register number.","errors":{"national_number":["The national number field must be an 11-digit Belgian national register number."]}}
+	// 422 The national number field must be an 11-digit Belgian national register number. [The national number field must be an 11-digit Belgian national register number.]
 }

@@ -75,11 +75,13 @@ id = "rrn.helper.is_valid.impossible_month"
 upstream = "RijksregisternummerHelper::isValid() throws FallenException for a month outside the four bands"
 status = "diverged"
 core = false
-reason = "ValidDigits returns false and ParseDigits returns ErrInvalidMonth for a checksum-valid number whose month digits are outside 00-12, 20-32, 40-52 and 60-72, where PHP throws FallenException from isValid."
+reason = "ValidDigits returns false and ParseDigits returns ErrInvalidMonth for a checksum-valid number whose month digits are outside 00-12, 20-32, 40-52 and 60-72, where PHP throws FallenException from isValid. The object's getters throw the same exception: Go has no number then, and Parse names the month."
 tests = [
   "conformance_test.go::TestConformanceValidate",
   "rrn_test.go::TestParseDigitsReportsWhy",
   "testdata/conformance/validate.json#validate-impossible-month-throws",
+  "conformance_test.go::TestConformanceInspect",
+  "testdata/conformance/inspect.json#inspect-impossible-month-throws",
 ]
 
 [[ability]]
@@ -149,6 +151,7 @@ tests = [
   "rrn_test.go::TestGettersMatchPHP",
   "testdata/conformance/inspect.json#inspect-rrn-male-1983",
   "testdata/conformance/inspect.json#inspect-unknown-year-sequence-999",
+  "number_internal_test.go::TestUnknownYearReadsBackAsUnknown",
 ]
 
 [[ability]]
@@ -161,6 +164,7 @@ tests = [
   "rrn_test.go::TestGettersMatchPHP",
   "testdata/conformance/inspect.json#inspect-year-known-only",
   "testdata/conformance/inspect.json#inspect-unknown-year-sequence-999",
+  "number_internal_test.go::TestUnknownYearReadsBackAsUnknown",
 ]
 
 [[ability]]
