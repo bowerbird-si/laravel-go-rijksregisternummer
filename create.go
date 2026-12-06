@@ -1,5 +1,11 @@
 package rrn
 
+// Provenance: the logic of this file is translated from
+// setbased/rijksregisternummer 1.6.1 (RijksregisternummerHelper::create,
+// computeCheckDigits and adjustMonth, and Rijksregisternummer::create,
+// https://github.com/SetBased/php-rijksregisternummer), MIT licence. See
+// NOTICE.
+
 import "time"
 
 // Birth is the birthday a new number encodes. It is the typed form of the ISO
@@ -67,7 +73,7 @@ func Create(b Birth, sequence int, kind Kind) (Number, error) {
 
 // ComputeCheckDigits returns the check digits, 1 to 97, that Create writes for
 // these inputs. PHP: computeCheckDigits, which returns them as a two-character
-// string: fmt.Sprintf("%02d", n). The errors are those of Create.
+// string: fmt.Sprintf("%02d", check). The errors are those of Create.
 func ComputeCheckDigits(b Birth, sequence int, kind Kind) (int, error) {
 	firstNine, err := compose(b, sequence, kind)
 	if err != nil {

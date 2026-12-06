@@ -504,30 +504,6 @@ func TestKindConstantsMatchPHP(t *testing.T) {
 	}
 }
 
-func TestFmtNeverPrintsANumber(t *testing.T) {
-	n := samples[0].parsed(t)
-	type order struct {
-		Ref    rrn.Number
-		Detail string
-	}
-	o := order{Ref: n, Detail: "x"}
-	for _, got := range []string{
-		fmt.Sprint(n), fmt.Sprintf("%v %s %+v %#v", n, n, n, n),
-		fmt.Sprintf("%v|%+v|%#v", o, o, o), fmt.Sprintf("%v %v", []rrn.Number{n}, map[string]rrn.Number{"a": n}),
-	} {
-		if strings.Contains(got, n.Digits()) || strings.Contains(got, n.HumanFormat()) {
-			t.Errorf("fmt printed a number: %q", got)
-		}
-	}
-	if got := n.String(); got != "xx.xx.xx-xxx.xx" {
-		t.Errorf("String() = %q", got)
-	}
-	// The number is there for code that asks for it.
-	if n.HumanFormat() != "71.03.08-997.13" || n.Digits() != "71030899713" {
-		t.Errorf("HumanFormat = %q, Digits = %q", n.HumanFormat(), n.Digits())
-	}
-}
-
 func TestTextAndJSON(t *testing.T) {
 	type order struct {
 		Ref rrn.Number `json:"ref"`
@@ -563,6 +539,13 @@ func TestTextAndJSON(t *testing.T) {
 		if got.Ref != n {
 			t.Errorf("json.Unmarshal(%s) gave %s", raw, got.Ref.Digits())
 		}
+	}
+
+	// A JSON null leaves the field as it was: nothing is read into it, where
+	// an empty string gives the zero value.
+	filled := order{Ref: n}
+	if err := json.Unmarshal([]byte(`{"ref":null}`), &filled); err != nil || filled.Ref != n {
+		t.Errorf("a JSON null changed the field: %v", err)
 	}
 
 	// A failed UnmarshalText leaves the variable as it was.

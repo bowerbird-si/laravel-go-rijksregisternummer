@@ -7,9 +7,14 @@
 // library only. For a Laravel for Go validation rule, see
 // github.com/bowerbird-si/laravel-go-rijksregisternummer/rrnrule.
 //
+// A Number works as a JSON field (encoding.TextMarshaler and
+// encoding.TextUnmarshaler, in the yy.mm.dd-nnn.cc form) and as a database
+// column (driver.Valuer and sql.Scanner, as the 11 digits).
+//
 // A number is personal data. No error message and no panic in this package
-// contains the input, and fmt never prints a number: String returns
-// xx.xx.xx-xxx.xx. HumanFormat and Digits give the number itself.
+// contains the input, and fmt and log/slog never print a Number they are
+// given: String, GoString, Format and LogValue return xx.xx.xx-xxx.xx.
+// HumanFormat and Digits give the number, and MarshalText writes it.
 //
 // Community package, not affiliated with Laravel.
 package rrn
