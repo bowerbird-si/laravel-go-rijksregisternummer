@@ -106,7 +106,7 @@ func TestNoRealPersonsNumber(t *testing.T) {
 		}
 	}
 	for key, n := range inv.Numbers {
-		if want, ok := madeNumber(n); !ok || want != n.Value {
+		if madeNumber(n) != n.Value {
 			t.Errorf("inventory number %q is not the number its inputs make", key)
 			continue
 		}
@@ -238,26 +238,13 @@ func breaksRule(d string) (reason string, breaks bool) {
 	return "", false
 }
 
-// madeNumber is the number the register's format makes for the declared
-// inputs: the birthday as YYYY-MM-DD (month 00 unknown, year 0000 unknown), the
-// sequence and the type. A birthday that is not a date counts as zeros.
-func madeNumber(n inventoryNumber) (string, bool) {
-	year, month, day := 0, 0, 0
-	isDate := false
-	if parts := strings.Split(n.Birthday, "-"); len(parts) == 3 {
-		var ok [3]bool
-		year, ok[0] = atoiOrZero(parts[0])
-		month, ok[1] = atoiOrZero(parts[1])
-		day, ok[2] = atoiOrZero(parts[2])
-		isDate = ok[0] && ok[1] && ok[2]
-	}
-	if !isDate {
-		year, month, day = 0, 0, 0
-	}
-	if createError(isDate, year, month, day, n.Sequence, n.Type, month == 0) != nil {
-		return "", false
-	}
-	return createOracle(year, month, day, n.Sequence, n.Type, month == 0), true
+// madeNumber is the number PHP's create makes for the declared inputs, worked
+// out without the package: the birthday as YYYY-MM-DD (month 00 unknown, year
+// 0000 unknown), the sequence and the type. PHP makes a number of any input,
+// so this does too; a birthday that is not a date counts as zeros.
+func madeNumber(n inventoryNumber) string {
+	year, month, day, monthUnknown, _ := birthParts(n.Birthday)
+	return createOracle(year, month, day, n.Sequence, n.Type, monthUnknown)
 }
 
 func atoiOrZero(d string) (int, bool) {

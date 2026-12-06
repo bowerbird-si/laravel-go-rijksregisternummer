@@ -54,7 +54,7 @@ func assertNoLeak(t *testing.T, out string, n rrn.Number) {
 }
 
 func TestFmtNeverPrintsANumber(t *testing.T) {
-	n := samples[0].parsed(t)
+	n := aNumber(t)
 
 	// Every verb gives what String gives: the digits cannot be had by picking
 	// another verb, such as %d or %c.
@@ -88,8 +88,8 @@ func TestFmtNeverPrintsANumber(t *testing.T) {
 		t.Errorf("String() = %q", got)
 	}
 	// The number is there for code that asks for it.
-	if n.HumanFormat() != "REDACTED-RRN" || n.Digits() != "REDACTED-RRN" {
-		t.Errorf("HumanFormat = %q, Digits = %q", n.HumanFormat(), n.Digits())
+	if n.Digits() != pick(t, keyMale).Value || n.HumanFormat() != human(n.Digits()) {
+		t.Error("HumanFormat or Digits is not what the inventory and the format give")
 	}
 }
 
@@ -102,7 +102,7 @@ func TestFmtPrintsRawBytesInAnUnexportedField(t *testing.T) {
 	type hidden struct {
 		number rrn.Number
 	}
-	n := samples[0].parsed(t)
+	n := aNumber(t)
 	out := fmt.Sprint(hidden{number: n})
 	if !strings.Contains(out, leakForms(n)[5]) {
 		t.Error("fmt no longer prints the raw bytes of a Number in an unexported field: the guide's limit is out of date")
@@ -114,7 +114,7 @@ func TestFmtPrintsRawBytesInAnUnexportedField(t *testing.T) {
 }
 
 func TestSlogNeverLogsANumber(t *testing.T) {
-	n := samples[0].parsed(t)
+	n := aNumber(t)
 	var text, json bytes.Buffer
 	// The text handler formats values as fmt does, so it reaches a Number
 	// inside a slice or a struct with exported fields.
@@ -135,7 +135,7 @@ func TestSlogNeverLogsANumber(t *testing.T) {
 // The JSON handler marshals a slice or a struct, and MarshalText writes the
 // number. Log such a value by its fields, or give it a LogValue method.
 func TestSlogJsonHandlerMarshalsAnEnclosingValue(t *testing.T) {
-	n := samples[0].parsed(t)
+	n := aNumber(t)
 	var out bytes.Buffer
 	slog.New(slog.NewJSONHandler(&out, nil)).
 		Info("saved a person", "many", []rrn.Number{n}, "e", exported{Number: n})
