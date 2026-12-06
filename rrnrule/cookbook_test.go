@@ -1,0 +1,115 @@
+package rrnrule_test
+
+import (
+	"fmt"
+	"net/url"
+	"testing"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/config"
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/routing"
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
+	"go.laravel.com/web"
+
+	"github.com/bowerbird-si/laravel-go-rijksregisternummer"
+	"github.com/bowerbird-si/laravel-go-rijksregisternummer/rrnrule"
+)
+
+// The code of the first two recipes of the cookbook (docs/cookbook.md) is
+// this file. The tests below run it.
+
+// registrationHandler is the first recipe's handler. The field is required
+// and has a rule, so ParseDigits cannot fail once Validate returns.
+func registrationHandler(r *web.Request) *web.Response {
+	form, err := r.Validate[RegistrationForm]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	n, _ := rrn.ParseDigits(form.NationalNumber)
+	year, _ := n.BirthYear()
+	return web.Text(fmt.Sprintf("registered %s, born in %d", form.Name, year))
+}
+
+// registrationRoutes returns the first recipe's routes.
+func registrationRoutes() laravel.Routes {
+	return laravel.Routes{
+		Web: func(route *routing.Router, _ *config.Config) {
+			route.Get("/register", func(*web.Request) *web.Response { return web.Text("form") })
+			route.Post("/register", registrationHandler)
+		},
+	}
+}
+
+// registrationOptions returns the first recipe's options. The number stays
+// out of the session.
+func registrationOptions() laravel.Options {
+	return laravel.Options{
+		Errors: web.Errors{DontFlash: []string{"national_number"}},
+		Routes: registrationRoutes(),
+	}
+}
+
+// PeopleFilter is the second recipe's filter: the number is optional, and
+// the page has a default.
+type PeopleFilter struct {
+	NationalNumber *string `json:"national_number"`
+	Page           int     `json:"page"`
+}
+
+func (f *PeopleFilter) Rules() validation.Rules {
+	return validation.For(f, rule.Field(&f.NationalNumber, rrnrule.Any()))
+}
+
+// peopleHandler lists with the filter, and refuses to list without it.
+func peopleHandler(r *web.Request) *web.Response {
+	filter := PeopleFilter{Page: 1}
+	if err := r.QueryInto(&filter); err != nil {
+		return web.Fail(err)
+	}
+	// A missing or rejected number leaves the filter nil: don't list everybody.
+	if filter.NationalNumber == nil {
+		return web.Text("give national_number")
+	}
+	n, _ := rrn.Parse(*filter.NationalNumber)
+	year, _ := n.BirthYear()
+	return web.Text(fmt.Sprintf("people born in %d, page %d", year, filter.Page))
+}
+
+// peopleOptions returns the second recipe's options.
+func peopleOptions() laravel.Options {
+	return laravel.Options{
+		Routes: laravel.Routes{API: func(route *routing.Router, _ *config.Config) {
+			route.Get("/people", peopleHandler)
+		}},
+	}
+}
+
+func TestCookbookRegistration(t *testing.T) {
+	client := laraveltest.New(t, registrationOptions())
+	year, _ := rrn.MustParse(digits).BirthYear()
+
+	// A browser form: the number is validated, used, and not flashed back.
+	client.From("/register").Post("/register", url.Values{"name": {"Jane"}, "national_number": {digits}}).
+		AssertOK().AssertSee(fmt.Sprintf("registered Jane, born in %d", year))
+	client.From("/register").Post("/register", url.Values{"name": {"Jane"}, "national_number": {"not-a-number"}}).
+		AssertRedirect("/register").
+		AssertInvalidMessage("national_number", digitsMessage).
+		AssertSessionHasInput("name", "Jane").
+		AssertSessionMissingInput("national_number")
+}
+
+func TestCookbookFilter(t *testing.T) {
+	client := laraveltest.New(t, peopleOptions())
+	year, _ := rrn.MustParse(digits).BirthYear()
+
+	// Without a number, or with one that is rejected, the handler does not
+	// list everybody.
+	client.Get("/api/people").AssertOK().AssertSee("give national_number")
+	client.Get("/api/people?national_number=not-a-number&page=3").AssertOK().AssertSee("give national_number")
+	client.Get("/api/people?national_number=&page=3").AssertOK().AssertSee("give national_number")
+	// With a number, the other parameters stay.
+	client.Get("/api/people?national_number=" + digits + "&page=3").
+		AssertOK().AssertSee(fmt.Sprintf("people born in %d, page 3", year))
+}

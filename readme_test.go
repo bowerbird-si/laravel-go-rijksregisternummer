@@ -41,6 +41,30 @@ func TestReadmeQuickStartIsTheExample(t *testing.T) {
 	}
 }
 
+// TestHomeExampleIsTheExample keeps the first example of docs/home.toml the
+// code that CI runs: it is the whole of example_test.go.
+func TestHomeExampleIsTheExample(t *testing.T) {
+	home, err := os.ReadFile("docs/home.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, block, found := strings.Cut(string(home), "code = '''\n")
+	if !found {
+		t.Fatal("docs/home.toml has no example")
+	}
+	end := strings.Index(block, "\n'''")
+	if end < 0 {
+		t.Fatal("docs/home.toml's first example does not end")
+	}
+	source, err := os.ReadFile("example_test.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(source) != block[:end+1] {
+		t.Fatalf("docs/home.toml's first example differs from example_test.go:\n%s", diff(string(source), block[:end+1]))
+	}
+}
+
 // TestReadmeSnippets holds the README's other Go snippets to what they print.
 func TestReadmeSnippets(t *testing.T) {
 	n := rrn.MustParse("REDACTED-RRN")
