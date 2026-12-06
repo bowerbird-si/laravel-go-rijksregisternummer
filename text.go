@@ -1,9 +1,18 @@
 package rrn
 
+// Provenance: the logic of this file is translated from
+// setbased/rijksregisternummer 1.6.1 (RijksregisternummerHelper::clean, format
+// and isValid, and the Rijksregisternummer constructor,
+// https://github.com/SetBased/php-rijksregisternummer), MIT licence. See
+// NOTICE.
+
 import (
+	"database/sql"
 	"database/sql/driver"
 	"encoding"
 	"fmt"
+	"log/slog"
+	"reflect"
 )
 
 // text is what Clean and the parsers read: a string, or the bytes of
@@ -57,8 +66,15 @@ func strip[T text](s T, drop func(byte) bool) T {
 	if first == len(s) {
 		return s
 	}
-	out := make([]byte, first, len(s)-1)
-	copy(out, s[:first])
+	// The buffer is as long as the bytes that stay, not as long as s.
+	kept := first
+	for i := first; i < len(s); i++ {
+		if !drop(s[i]) {
+			kept++
+		}
+	}
+	out := make([]byte, 0, kept)
+	out = append(out, s[:first]...)
 	for i := first; i < len(s); i++ {
 		if !drop(s[i]) {
 			out = append(out, s[i])
@@ -187,8 +203,9 @@ func knownMonth(month int) bool {
 	return month <= 12 || 20 <= month && month <= 32 || 40 <= month && month <= 52 || 60 <= month && month <= 72
 }
 
-// century is what the 2000s formula adds to the first nine digits: it does
-// not fit in 32 bits.
+// century is what the 2000s formula adds to the first nine digits. The sum,
+// up to 2,999,999,999, fits in a uint32 and not in an int32: so firstNine is
+// a uint32, and the sum does not wrap.
 const century = 2000000000
 
 // checkOf returns the check digits of the first nine digits of a number: 97
@@ -300,7 +317,8 @@ func (n Number) Value() (driver.Value, error) {
 // Scan implements database/sql.Scanner. NULL gives the zero value. A string or
 // bytes are read by Parse, so an empty column is ErrInvalidLength and never
 // becomes NULL after a read and a write. A value of any other type is an
-// error. On an error, n is left as it was.
+// error that names the kind of the value, never the value. On an error, n is
+// left as it was.
 func (n *Number) Scan(src any) error {
 	switch v := src.(type) {
 	case nil:
@@ -311,7 +329,7 @@ func (n *Number) Scan(src any) error {
 	case []byte:
 		return scanInto(n, v)
 	default:
-		return fmt.Errorf("rrn: cannot scan %T into Number", src)
+		return fmt.Errorf("rrn: cannot scan a %s into Number", reflect.ValueOf(src).Kind())
 	}
 }
 
@@ -330,4 +348,7 @@ var (
 	_ encoding.TextMarshaler   = Number{}
 	_ encoding.TextUnmarshaler = (*Number)(nil)
 	_ driver.Valuer            = Number{}
+	_ sql.Scanner              = (*Number)(nil)
+	_ fmt.Formatter            = Number{}
+	_ slog.LogValuer           = Number{}
 )

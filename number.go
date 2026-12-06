@@ -1,8 +1,15 @@
 package rrn
 
+// Provenance: the logic of this file is translated from
+// setbased/rijksregisternummer 1.6.1 (the Rijksregisternummer object's
+// getters, https://github.com/SetBased/php-rijksregisternummer), MIT licence.
+// See NOTICE.
+
 import (
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"strconv"
 	"time"
 )
@@ -56,8 +63,11 @@ var (
 // write into the variable they are called on: don't run them on one variable
 // from two goroutines at once.
 //
-// A Number is personal data. fmt never prints it: String and GoString return
-// xx.xx.xx-xxx.xx. HumanFormat and Digits give the number.
+// A Number is personal data. fmt and log/slog never print a number they are
+// given: String, GoString, Format and LogValue give xx.xx.xx-xxx.xx. A Number
+// that fmt cannot reach, in an unexported field of another struct, is printed
+// as its raw bytes; see Format. HumanFormat and Digits give the number, and
+// MarshalText writes it.
 type Number struct {
 	digits [11]byte
 }
@@ -124,6 +134,9 @@ func (g Gender) String() string {
 
 // Date is a calendar date, as a number encodes a known birthday. It is the Go
 // form of the ISO date string that PHP's getBirthday returns.
+//
+// Only Birthday makes a Date, from a valid number. A Date made by hand is not
+// checked: String prints its fields as they are.
 type Date struct {
 	// Year is 1900 to 2099.
 	Year int
@@ -148,7 +161,8 @@ const redacted = "xx.xx.xx-xxx.xx"
 
 // String returns xx.xx.xx-xxx.xx for a number and "" for the zero value. It
 // never returns the digits, so a Number in a log or an error message does not
-// give away a person's number. HumanFormat has the number.
+// give away a person's number. HumanFormat has the number. Format and
+// LogValue give the same.
 //
 // PHP's __toString and humanFormat return the number; String differs on purpose.
 func (n Number) String() string {
@@ -161,6 +175,30 @@ func (n Number) String() string {
 // GoString returns what %#v prints: the same as String.
 func (n Number) GoString() string {
 	return n.String()
+}
+
+// Format makes every verb of fmt print what String prints, so %d, %c, %x and
+// the others give no digit either.
+//
+// fmt calls Format for a Number it can reach: as a value, through a pointer,
+// and in an exported field. It does not call the methods of a value in an
+// unexported field of another struct, and prints the raw bytes then. So keep
+// a struct with such a field out of fmt, or give the struct its own String
+// method.
+func (n Number) Format(f fmt.State, _ rune) {
+	_, _ = io.WriteString(f, n.String())
+}
+
+// LogValue is what log/slog logs for a Number: what String prints, with the
+// text handler and with the JSON handler. Without it, slog would use
+// MarshalText and write the number.
+//
+// It covers a Number given to slog as it is. A Number inside another value is
+// logged as that value is logged: the JSON handler marshals an enclosing
+// struct, and so writes the number. Log a struct like that by its fields, or
+// give it a LogValue method of its own.
+func (n Number) LogValue() slog.Value {
+	return slog.StringValue(n.String())
 }
 
 // HumanFormat returns yy.mm.dd-nnn.cc, or "" for the zero value.
