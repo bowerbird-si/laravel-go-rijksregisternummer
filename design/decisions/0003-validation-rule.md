@@ -14,7 +14,7 @@ format and the digits. Checked against `go.laravel.com` v0.2.0:
 
 - a rule cannot tell which form was submitted, so it cannot enforce `Digits` on a typed field;
 - the binder passes the digits of a JSON number to `UnmarshalText` as text, so
-  `{"national_number": REDACTED-RRN}` binds to a valid number;
+  `{"national_number": 93091700377}` binds to a valid number;
 - `Field.Path` joins keys with dots, and a key may contain a dot, so a rule cannot look up the exact
   submitted value in `field.Input()`.
 

@@ -254,7 +254,7 @@ func TestClean(t *testing.T) {
 
 func TestFormat(t *testing.T) {
 	d := aNumber(t).Digits()
-	f := pick(t, keyLeadingZero).Value
+	f := pick(t, keyWoman).Value
 	for _, tc := range []struct{ input, want string }{
 		{d, human(d)},
 		{f, human(f)},
@@ -315,9 +315,9 @@ func TestCreateRejectsWhatPHPAccepts(t *testing.T) {
 	}{
 		{"zero Birth", rrn.Birth{}, 997, k, rrn.ErrInvalidDate},
 		{"unknown kind", rrn.BornOn(2093, time.March, 8), 997, 3, rrn.ErrInvalidKind},
-		{"year 1899", rrn.BornOn(1899, time.January, 1), 997, k, rrn.ErrYearOutOfRange},
+		{"year 0", rrn.BornOn(0, time.January, 1), 997, k, rrn.ErrYearOutOfRange},
 		{"year 2100", rrn.BornOn(2100, time.January, 1), 997, k, rrn.ErrYearOutOfRange},
-		{"29 February 2001", rrn.BornOn(2001, time.February, 29), 997, k, rrn.ErrInvalidDate},
+		{"29 February 2093", rrn.BornOn(2093, time.February, 29), 997, k, rrn.ErrInvalidDate},
 		{"31 April", rrn.BornOn(2093, time.April, 31), 997, k, rrn.ErrInvalidDate},
 		{"day 0", rrn.BornOn(2093, time.March, 0), 997, k, rrn.ErrInvalidDate},
 		{"month 13", rrn.BornOn(2093, 13, 1), 997, k, rrn.ErrInvalidDate},
@@ -329,8 +329,8 @@ func TestCreateRejectsWhatPHPAccepts(t *testing.T) {
 		{"sequence 1000", rrn.BornOn(2093, time.March, 8), 1000, k, rrn.ErrSequenceOutOfRange},
 		{"sequence -1", rrn.BornOn(2093, time.March, 8), -1, k, rrn.ErrSequenceOutOfRange},
 		// The order: kind, year, date, sequence.
-		{"unknown kind and bad year", rrn.BornOn(1899, time.March, 8), 997, 7, rrn.ErrInvalidKind},
-		{"bad year and bad date", rrn.BornOn(1899, time.February, 30), 997, k, rrn.ErrYearOutOfRange},
+		{"unknown kind and bad year", rrn.BornOn(2100, time.March, 8), 997, 7, rrn.ErrInvalidKind},
+		{"bad year and bad date", rrn.BornOn(2100, time.February, 30), 997, k, rrn.ErrYearOutOfRange},
 		{"bad date and bad sequence", rrn.BornOn(2093, time.February, 30), 0, k, rrn.ErrInvalidDate},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -349,29 +349,6 @@ func TestCreateRejectsWhatPHPAccepts(t *testing.T) {
 	// For the same inputs PHP makes a number (often one its own isValid
 	// rejects, or one that reads back as another century) or throws. Those
 	// outcomes are in the shared fixtures, in the create group.
-}
-
-// TestBornUnknownIsThe1900Base: PHP's create('0000-00-DD', …) and
-// create('1900-00-DD', …) give the same number. The check digits are compared
-// without writing such a number down: the register gives numbers with an
-// unknown birth date from the top of the sequence, so none is made up here.
-func TestBornUnknownIsThe1900Base(t *testing.T) {
-	for _, kind := range []rrn.Kind{rrn.KindRijksregisternummer, rrn.KindBisnummerUnknownGender, rrn.KindBisnummerKnownGender, rrn.KindSelfAssigned} {
-		for _, day := range []int{0, 37, 99} {
-			unknown, err := rrn.ComputeCheckDigits(rrn.BornUnknown(day), 997, kind)
-			if err != nil {
-				t.Fatal(err)
-			}
-			year1900, err := rrn.ComputeCheckDigits(rrn.BornInYear(1900, day), 997, kind)
-			if err != nil || unknown != year1900 {
-				t.Errorf("BornUnknown(%d) and BornInYear(1900, %d): %d and %d, %v", day, day, unknown, year1900, err)
-			}
-		}
-	}
-	// It rejects what the others reject.
-	if _, err := rrn.Create(rrn.BornUnknown(100), 997, rrn.KindRijksregisternummer); !errors.Is(err, rrn.ErrInvalidDate) {
-		t.Errorf("day digits 100: %v", err)
-	}
 }
 
 // TestEveryCreatedNumberParses: whatever Create accepts is a number

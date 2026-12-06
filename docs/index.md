@@ -3,7 +3,7 @@
 Validate, format, parse and create Belgian national register numbers in Go and Laravel for Go, ported from setbased/rijksregisternummer.
 
 A port of [setbased/rijksregisternummer](https://github.com/SetBased/php-rijksregisternummer) 1.6.1.
-A number such as `REDACTED-RRN` has 11 digits: the birth date, a sequence number and two check
+A number such as `93.09.17-003.77` has 11 digits: the birth date, a sequence number and two check
 digits. It is a rijksregisternummer, a bisnummer or a self-assigned number, told by the month digits.
 The `rrn` package parses, checks, formats, creates and stores numbers using the standard library only.
 The `rrnrule` package adds validation rules for Laravel for Go.

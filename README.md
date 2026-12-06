@@ -4,7 +4,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-go-rijksregisternummer/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-go-rijksregisternummer/actions/workflows/ci.yml) [![status: pre-release](https://img.shields.io/badge/status-pre--release-orange?style=flat)](#status-and-licence) [![docs](https://img.shields.io/badge/docs-guide-blue?style=flat&logo=readthedocs)](docs/index.md) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%20183%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![Go 1.27](https://img.shields.io/badge/Go-1.27-blue?style=flat&logo=go)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
 <!-- /kit:badges -->
 
-Go port of [`setbased/rijksregisternummer`](https://github.com/SetBased/php-rijksregisternummer): validate, format, parse and create Belgian national register numbers (rijksregisternummers, bisnummers and self-assigned numbers) for Go and Laravel for Go. Community package, not affiliated with Laravel. A number such as `REDACTED-RRN` has 11 digits: the birth date, a sequence number and two check digits. The `rrn` package parses, checks, formats and creates numbers with the standard library only; `rrnrule` adds validation rules for Laravel for Go. The tests compare the output with fixtures that the PHP package generates.
+Go port of [`setbased/rijksregisternummer`](https://github.com/SetBased/php-rijksregisternummer): validate, format, parse and create Belgian national register numbers (rijksregisternummers, bisnummers and self-assigned numbers) for Go and Laravel for Go. Community package, not affiliated with Laravel. A number such as `93.09.17-003.77` has 11 digits: the birth date, a sequence number and two check digits. The `rrn` package parses, checks, formats and creates numbers with the standard library only; `rrnrule` adds validation rules for Laravel for Go. The tests compare the output with fixtures that the PHP package generates.
 
 **Status:** pre-release. Install from the main branch.
 
@@ -24,19 +24,19 @@ import (
 	"github.com/bowerbird-si/laravel-go-rijksregisternummer"
 )
 
-// The numbers in the examples are made up: a complete birth date and sequence
-// 997 or 998, which the register never reached for a single day.
+// The numbers in the examples are made up: they are for birth dates in the
+// 2090s, which nobody is born in yet.
 
 // The quick start: the README shows this example, and CI runs it.
 func Example() {
-	n, err := rrn.Parse("REDACTED-RRN")
+	n, err := rrn.Parse("93.09.17-003.77")
 	if err != nil {
 		log.Fatal(err)
 	}
 	birthday, _ := n.Birthday()
 	fmt.Println(n.HumanFormat(), birthday, n.Gender())
 	// Output:
-	// REDACTED-RRN 1983-09-17 M
+	// 93.09.17-003.77 2093-09-17 M
 }
 ```
 
@@ -48,17 +48,17 @@ A register number is personal data, so `fmt` and `log/slog` never print a `Numbe
 application means to use it:
 
 ```go
-n := rrn.MustParse("REDACTED-RRN")
+n := rrn.MustParse("93091700377")
 fmt.Println(n)               // xx.xx.xx-xxx.xx
-fmt.Println(n.HumanFormat()) // REDACTED-RRN
-fmt.Println(n.Digits())      // REDACTED-RRN
+fmt.Println(n.HumanFormat()) // 93.09.17-003.77
+fmt.Println(n.Digits())      // 93091700377
 ```
 
 To create a number, and to learn why one was rejected:
 
 ```go
-n, err := rrn.Create(rrn.BornOn(2004, time.June, 30), 998, rrn.KindRijksregisternummer) // REDACTED-RRN
-_, err = rrn.ParseDigits("REDACTED-RRN") // rrn.ErrInvalidChecksum
+n, err := rrn.Create(rrn.BornOn(2094, time.June, 30), 2, rrn.KindRijksregisternummer) // 94.06.30-002.76
+_, err = rrn.ParseDigits("93091700378") // rrn.ErrInvalidChecksum
 ```
 
 In a Laravel for Go app, check a submitted field with a rule:
@@ -106,19 +106,20 @@ reasons are in
   throws `FallenException`. Go's `ValidDigits` returns `false`, and `ParseDigits` returns
   `rrn.ErrInvalidMonth`.
 - **No trailing newline.** PHP's regular expression ends in `$`, which accepts one trailing newline:
-  `isValid("REDACTED-RRN")` is `true`, `format()` drops the newline and formats the number, and the
+  `isValid("93091700377\n")` is `true`, `format()` drops the newline and formats the number, and the
   constructor keeps it in `machineFormat()`. Go wants exactly 11 digits everywhere: `ValidDigits`
   returns `false`, `Format` returns the text unchanged, and `ParseDigits` and `Parse` return
   `rrn.ErrInvalidLength`.
 - **`Create` checks its input.** PHP's `create()` and `computeCheckDigits()` make a number of whatever
   they are given: an impossible date such as 30 February, a sequence of 0, 999 or more or below 0, a
-  year that reads back as another century (1899 becomes 1999, 2100 becomes 2000), or text that is not
-  a date. For an unknown type they throw `FallenException`. The object's `Rijksregisternummer::create()`
-  throws `UnexpectedValueException` for a number `isValid()` rejects, and returns the others. Go's
-  `Create` and `ComputeCheckDigits` return
-  `rrn.ErrInvalidDate`, `rrn.ErrSequenceOutOfRange`, `rrn.ErrYearOutOfRange` or `rrn.ErrInvalidKind`
-  instead, and every number `Create` returns passes `Parse`.
-- **`String` never gives the number.** PHP's `__toString()` returns `REDACTED-RRN`. Go's `String`
+  year outside 1900 to 2099 (PHP reads the third and fourth character of the year: 1899 and 2199
+  give a number whose year digits are 99), or text that is not a date. For an unknown type they
+  throw `FallenException`. The object's `Rijksregisternummer::create()` throws
+  `UnexpectedValueException` for a number `isValid()` rejects, and returns the others. Go's `Create`
+  and `ComputeCheckDigits` return `rrn.ErrInvalidDate`, `rrn.ErrSequenceOutOfRange`,
+  `rrn.ErrYearOutOfRange` or `rrn.ErrInvalidKind` instead, and every number `Create` returns passes
+  `Parse`.
+- **`String` never gives the number.** PHP's `__toString()` returns `93.09.17-003.77`. Go's `String`
   and `GoString` return `xx.xx.xx-xxx.xx`, so `fmt` and a logger cannot write a number by accident.
   `HumanFormat` returns what PHP's `__toString()` and `humanFormat()` return.
 

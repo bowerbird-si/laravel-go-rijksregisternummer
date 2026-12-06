@@ -20,11 +20,11 @@ import (
 	"github.com/bowerbird-si/laravel-go-rijksregisternummer/rrnrule"
 )
 
-// The numbers here are made up: REDACTED-RRN has a complete birth date and
-// sequence 997, which the register never reached for a single day.
+// The numbers here are made up: 93.09.17-003.77 is for a birth date in the
+// 2090s, which nobody is born in yet. They come from the fixtures' inventory.
 const (
-	digits        = "REDACTED-RRN"
-	human         = "REDACTED-RRN"
+	digits        = "93091700377"
+	human         = "93.09.17-003.77"
 	anyMessage    = "The national number field must be a valid Belgian national register number."
 	digitsMessage = "The national number field must be an 11-digit Belgian national register number."
 )
@@ -273,33 +273,33 @@ func TestModesAndHTTPForms(t *testing.T) {
 	}
 
 	// Any accepts the human form, the digits, and whitespace around them.
-	for _, body := range []string{`"` + human + `"`, `"` + digits + `"`, `"REDACTED-RRN"`, `" REDACTED-RRN "`} {
+	for _, body := range []string{`"` + human + `"`, `"` + digits + `"`, `"93 09 17 003 77"`, `" 93.09.17-003.77 "`} {
 		post("/any", `{"national_number":`+body+`}`, 200)
 	}
 	// Digits accepts exactly 11 digits, with outer whitespace trimmed by Laravel.
 	post("/digits", `{"national_number":"`+digits+`"}`, 200)
-	post("/digits", `{"national_number":" REDACTED-RRN "}`, 200)
+	post("/digits", `{"national_number":" 93091700377 "}`, 200)
 	for _, path := range []string{"/any", "/digits"} {
-		for _, body := range []string{`"REDACTED-RRN"`, `"REDACTED-RRN"`, `"8309179970"`, `"REDACTED-RRN"`, `"abcdefghijk"`, `"not a number"`, `"REDACTED-RRN"`} {
-			if path == "/any" && body == `"REDACTED-RRN"` {
+		for _, body := range []string{`"93.09.17-003.77"`, `"93091700378"`, `"9309170037"`, `"930917003777"`, `"abcdefghijk"`, `"not a number"`, `"٩٣٠٩١٧٠٠٣٧٧"`} {
+			if path == "/any" && body == `"93.09.17-003.77"` {
 				continue
 			}
 			post(path, `{"national_number":`+body+`}`, 422)
 		}
 	}
-	client.PostJSON("/api/any", map[string]any{"national_number": "REDACTED-RRN"}).
+	client.PostJSON("/api/any", map[string]any{"national_number": "93091700378"}).
 		AssertStatus(422).AssertInvalidMessage("national_number", anyMessage)
-	client.PostJSON("/api/digits", map[string]any{"national_number": "REDACTED-RRN"}).
+	client.PostJSON("/api/digits", map[string]any{"national_number": "93.09.17-003.77"}).
 		AssertStatus(422).AssertInvalidMessage("national_number", digitsMessage)
 
 	// A named string type without UnmarshalText is read as a string.
-	post("/named", `{"national_number":"REDACTED-RRN"}`, 200)
+	post("/named", `{"national_number":"93.09.17-003.77"}`, 200)
 	post("/named", `{"national_number":"nope"}`, 422)
 
 	// A browser form: the number is not flashed into the session, the other field is.
 	client.From("/register").Post("/register", url.Values{"name": {"Jane"}, "national_number": {digits}}).
 		AssertOK().AssertSee(digits)
-	client.From("/register").Post("/register", url.Values{"name": {"Jane"}, "national_number": {"REDACTED-RRN"}}).
+	client.From("/register").Post("/register", url.Values{"name": {"Jane"}, "national_number": {"93091700378"}}).
 		AssertRedirect("/register").
 		AssertInvalidMessage("national_number", digitsMessage).
 		AssertSessionHasInput("name", "Jane").
@@ -330,12 +330,12 @@ func TestOptionalSometimesAndNonStringInputs(t *testing.T) {
 	// A JSON number is not a string: it fails on a string field, on an any field
 	// and in Sometimes. A JSON number with a leading zero is not JSON at all.
 	for _, path := range []string{"/any", "/digits", "/any-field", "/sometimes"} {
-		client.PostJSON("/api"+path, map[string]any{"national_number": REDACTED-RRN}).AssertStatus(422).AssertInvalid("national_number")
+		client.PostJSON("/api"+path, map[string]any{"national_number": 93091700377}).AssertStatus(422).AssertInvalid("national_number")
 	}
 	client.PostJSON("/api/any-field", map[string]any{"national_number": true}).AssertStatus(422).AssertInvalid("national_number")
 	client.PostJSON("/api/any-field", map[string]any{"national_number": []any{}}).AssertStatus(422).AssertInvalid("national_number")
 	client.PostJSON("/api/any-field", map[string]any{"national_number": map[string]any{}}).AssertStatus(422).AssertInvalid("national_number")
-	client.PostBody("/api/any", "application/json", []byte(`{"national_number":083091799708}`)).AssertStatus(400)
+	client.PostBody("/api/any", "application/json", []byte(`{"national_number":093091700377}`)).AssertStatus(400)
 }
 
 // TestTypesThatReadTextFail: the binder hands the digits of a JSON number to
@@ -346,7 +346,7 @@ func TestTypesThatReadTextFail(t *testing.T) {
 	messages := map[string]string{"any": anyMessage, "digits": digitsMessage}
 	for _, dir := range []string{"reading", "normalizing", "number"} {
 		for name := range modes {
-			for _, number := range []string{`REDACTED-RRN`, `"REDACTED-RRN"`, `"REDACTED-RRN"`} {
+			for _, number := range []string{`93091700377`, `"93091700377"`, `"93.09.17-003.77"`} {
 				// A json.Number field is filled from a string only: a number
 				// fails in the binder, with the binder's message. Every other
 				// value reaches the rule, which fails it with its own.
@@ -366,7 +366,7 @@ func TestTypesThatReadTextFail(t *testing.T) {
 	for name, check := range rules {
 		for _, value := range []any{
 			json.Number(digits), readingText(digits), normalizingText(human),
-			REDACTED-RRN, int64(REDACTED-RRN), true, []string{digits}, map[string]string{}, nil, "",
+			93091700377, int64(93091700377), true, []string{digits}, map[string]string{}, nil, "",
 		} {
 			if err := check.Validate(ctx, validation.Field{Value: value}); err == nil {
 				t.Errorf("the %s rule accepted %#v", name, value)
@@ -394,9 +394,9 @@ func TestTypesThatReadTextFail(t *testing.T) {
 func TestAValueThatBindsBlankIsSkipped(t *testing.T) {
 	client := newTestApp(t)
 	for name := range modes {
-		client.PostJSON("/api/blank/"+name, map[string]any{"national_number": REDACTED-RRN}).
+		client.PostJSON("/api/blank/"+name, map[string]any{"national_number": 93091700377}).
 			AssertOK().AssertSee(`present=true text=""`)
-		client.PostJSON("/api/blank-required/"+name, map[string]any{"national_number": REDACTED-RRN}).
+		client.PostJSON("/api/blank-required/"+name, map[string]any{"national_number": 93091700377}).
 			AssertStatus(422).AssertInvalid("national_number")
 	}
 	// The empty text is not a number.
@@ -411,7 +411,7 @@ func TestAValueThatBindsBlankIsSkipped(t *testing.T) {
 func TestTypedFieldInARequest(t *testing.T) {
 	client := newTestApp(t)
 
-	for _, number := range []string{human, digits, "REDACTED-RRN"} {
+	for _, number := range []string{human, digits, "93 09 17 003 77"} {
 		client.PostJSON("/api/typed-any", map[string]any{"national_number": number}).
 			AssertStatus(422).
 			AssertInvalidMessage("national_number", anyMessage)
@@ -420,11 +420,11 @@ func TestTypedFieldInARequest(t *testing.T) {
 			AssertInvalidMessage("national_number", anyMessage)
 	}
 	// A JSON number binds to a number, also under a key with a dot.
-	client.PostJSON("/api/typed-any", map[string]any{"national_number": REDACTED-RRN}).
+	client.PostJSON("/api/typed-any", map[string]any{"national_number": 93091700377}).
 		AssertStatus(422).
 		AssertInvalidMessage("national_number", anyMessage)
 	client.PostJSON("/api/typed-batch", map[string]any{
-		"payments": map[string]any{"invoice.2026": map[string]any{"national_number": REDACTED-RRN}},
+		"payments": map[string]any{"invoice.2026": map[string]any{"national_number": 93091700377}},
 	}).AssertStatus(422).AssertInvalid("payments.invoice.2026.national_number")
 	client.PostJSON("/api/typed-batch", map[string]any{
 		"payments": map[string]any{"invoice": map[string]any{"national_number": digits}},
@@ -535,7 +535,7 @@ func TestMessages(t *testing.T) {
 		t.Fatalf("rule.Message: got %v", got)
 	}
 	// No message names the number.
-	for _, value := range []string{"REDACTED-RRN", "83.09.17-997.09", "abcdefghijk"} {
+	for _, value := range []string{"93091700378", "93.09.17-003.78", "abcdefghijk"} {
 		f := anyForm{NationalNumber: value}
 		errs, _ := validation.Validate(ctx, &f)
 		for _, field := range errs {

@@ -40,19 +40,19 @@ import (
 	"github.com/bowerbird-si/laravel-go-rijksregisternummer"
 )
 
-// The numbers in the examples are made up: a complete birth date and sequence
-// 997 or 998, which the register never reached for a single day.
+// The numbers in the examples are made up: they are for birth dates in the
+// 2090s, which nobody is born in yet.
 
 // The quick start: the README shows this example, and CI runs it.
 func Example() {
-	n, err := rrn.Parse("REDACTED-RRN")
+	n, err := rrn.Parse("93.09.17-003.77")
 	if err != nil {
 		log.Fatal(err)
 	}
 	birthday, _ := n.Birthday()
 	fmt.Println(n.HumanFormat(), birthday, n.Gender())
 	// Output:
-	// REDACTED-RRN 1983-09-17 M
+	// 93.09.17-003.77 2093-09-17 M
 }
 '''
 

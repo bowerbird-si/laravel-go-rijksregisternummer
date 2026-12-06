@@ -67,19 +67,19 @@ func TestHomeExampleIsTheExample(t *testing.T) {
 
 // TestReadmeSnippets holds the README's other Go snippets to what they print.
 func TestReadmeSnippets(t *testing.T) {
-	n := rrn.MustParse("REDACTED-RRN")
+	n := rrn.MustParse("93091700377")
 	if got := fmt.Sprint(n); got != "xx.xx.xx-xxx.xx" {
 		t.Errorf("fmt.Sprint(n) = %q, want the redacted form", got)
 	}
-	if n.HumanFormat() != "REDACTED-RRN" || n.Digits() != "REDACTED-RRN" {
+	if n.HumanFormat() != "93.09.17-003.77" || n.Digits() != "93091700377" {
 		t.Errorf("HumanFormat = %q, Digits = %q", n.HumanFormat(), n.Digits())
 	}
 
-	created, err := rrn.Create(rrn.BornOn(2004, time.June, 30), 998, rrn.KindRijksregisternummer)
-	if err != nil || created.HumanFormat() != "REDACTED-RRN" {
-		t.Errorf("Create = %s, %v; want REDACTED-RRN", created.HumanFormat(), err)
+	created, err := rrn.Create(rrn.BornOn(2094, time.June, 30), 2, rrn.KindRijksregisternummer)
+	if err != nil || created.HumanFormat() != "94.06.30-002.76" {
+		t.Errorf("Create = %s, %v; want 94.06.30-002.76", created.HumanFormat(), err)
 	}
-	if _, err := rrn.ParseDigits("REDACTED-RRN"); !errors.Is(err, rrn.ErrInvalidChecksum) {
+	if _, err := rrn.ParseDigits("93091700378"); !errors.Is(err, rrn.ErrInvalidChecksum) {
 		t.Errorf("ParseDigits of a wrong check digit: %v, want ErrInvalidChecksum", err)
 	}
 }

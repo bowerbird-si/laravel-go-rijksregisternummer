@@ -21,11 +21,11 @@ import (
 )
 
 func ExampleDigits() {
-	form := RegistrationForm{Name: "Jane", NationalNumber: "REDACTED-RRN"}
+	form := RegistrationForm{Name: "Jane", NationalNumber: "93.09.17-003.77"}
 	errs, _ := validation.Validate(context.Background(), &form)
 	fmt.Println("valid:", len(errs) == 0)
 
-	form = RegistrationForm{Name: "Jane", NationalNumber: "REDACTED-RRN"}
+	form = RegistrationForm{Name: "Jane", NationalNumber: "93091700378"}
 	errs, _ = validation.Validate(context.Background(), &form)
 	fmt.Println(errs.Messages("national_number")[0])
 	// Output:
@@ -66,7 +66,7 @@ func ExampleRoute() {
 		Message string              `json:"message"`
 		Errors  map[string][]string `json:"errors"`
 	}
-	for _, body := range []string{`{"national_number":"REDACTED-RRN"}`, `{"national_number":"REDACTED-RRN"}`} {
+	for _, body := range []string{`{"national_number":"93091700377"}`, `{"national_number":"93091700378"}`} {
 		request := httptest.NewRequest(http.MethodPost, "/api/registrations", strings.NewReader(body))
 		request.Header.Set("Content-Type", "application/json")
 		request.Header.Set("Accept", "application/json")
@@ -84,6 +84,6 @@ func ExampleRoute() {
 		fmt.Println(response.Code, rejected.Message, rejected.Errors["national_number"])
 	}
 	// Output:
-	// 200 1983
+	// 200 2093
 	// 422 The national number field must be an 11-digit Belgian national register number. [The national number field must be an 11-digit Belgian national register number.]
 }

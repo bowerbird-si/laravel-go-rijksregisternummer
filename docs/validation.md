@@ -62,8 +62,8 @@ route.Post("/registrations", func(r *web.Request) *web.Response {
 })
 ```
 
-A JSON client that sends `{"name":"Jane","national_number":"REDACTED-RRN"}` gets `1983`. One that sends
-a wrong check digit, `"REDACTED-RRN"`, gets a 422. Its JSON has the message and, under `errors`, each
+A JSON client that sends `{"name":"Jane","national_number":"93091700377"}` gets `2093`. One that sends
+a wrong check digit, `"93091700378"`, gets a 422. Its JSON has the message and, under `errors`, each
 field's messages (the order of the two keys is not fixed):
 
 ```json
@@ -79,7 +79,7 @@ The rules need `go.laravel.com` v0.2.0. The `rrn` package itself does not import
 
 | Rule | Accepts | Default message |
 | --- | --- | --- |
-| `rrnrule.Any()` | What `rrn.Parse` accepts: the 11 digits after removing dots, dashes and spaces, so `REDACTED-RRN`, `REDACTED-RRN` and `REDACTED-RRN` | The :attribute field must be a valid Belgian national register number. |
+| `rrnrule.Any()` | What `rrn.Parse` accepts: the 11 digits after removing dots, dashes and spaces, so `93.09.17-003.77`, `93 09 17 003 77` and `93091700377` | The :attribute field must be a valid Belgian national register number. |
 | `rrnrule.Digits()` | Exactly 11 ASCII digits, like `rrn.ParseDigits` and PHP's `isValid()` | The :attribute field must be an 11-digit Belgian national register number. |
 
 Each constructor returns an `rrnrule.Rule`, which implements `validation.Rule`. The zero
@@ -87,7 +87,7 @@ Each constructor returns an `rrnrule.Rule`, which implements `validation.Rule`. 
 sequence number. A failure's rule name is `rrn`.
 
 Laravel's `TrimStrings` middleware trims the outer whitespace of a submitted string before the rules
-run, so through a request `Digits` also accepts `" REDACTED-RRN "`. When you validate a struct in code
+run, so through a request `Digits` also accepts `" 93091700377 "`. When you validate a struct in code
 with `validation.Validate`, nothing is trimmed first: `Any` still accepts outer spaces, because
 `rrn.Parse` removes them, and `Digits` rejects them.
 
@@ -147,9 +147,9 @@ a number the client sent.
 Bind the field as a `string`, a `*string`, a `validation.Sometimes[string]` or a named string type
 without `UnmarshalText`.
 
-Send the number as a JSON string. A JSON number is not a string: `REDACTED-RRN` sent as a number fails
-in the binder, before any rule runs, with "The national number field must be a string." A number with a
-leading zero, as for a person born in 2004, is not valid JSON, and the request gets a 400. A field
+Send the number as a JSON string. A JSON number is not a string: `93091700377` sent as a number fails
+in the binder, before any rule runs, with "The national number field must be a string." A JSON number
+cannot start with a zero: such text is not valid JSON, and the request gets a 400. A field
 typed `any` holds whatever the JSON had, and the rules fail anything that is not a string.
 
 The binder gives the digits of a JSON number, as text, to any type on the generic `UnmarshalText`
@@ -167,7 +167,7 @@ binder first, with "The national number field must be a string."; the rules fail
   only when the request carries no input at all. So don't use a field typed `rrn.Number` in a filter
   bound with `QueryInto`: as soon as the query has a parameter, `Any` fails the typed default, and
   the request either loses data or fails. With `NationalNumber` typed `rrn.Number`, `Page` starting
-  at 1 and `Any` on the number, `?national_number=REDACTED-RRN&page=4` gives a 200 with the default
+  at 1 and `Any` on the number, `?national_number=93091700377&page=4` gives a 200 with the default
   number and page 1: Laravel dropped every parameter. Give `Page` `rule.Required`, and `?page=2`
   gives a 400 with `Any`'s message, because a required parameter cannot be dropped. Bind the number
   as a `*string`. An omitted `validation.Sometimes[rrn.Number]` field that starts without `Present`

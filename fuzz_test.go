@@ -25,7 +25,7 @@ func FuzzParse(f *testing.F) {
 	}
 	for _, text := range []string{
 		"", ".", "-", " ", "/", ".- .-", "abcdefghijk", "\xff\xfe\xfd",
-		strings.Repeat(".", 64), "REDACTED-RRN",
+		strings.Repeat(".", 64), "٩٣٠٩١٧٠٠٣٧٧",
 	} {
 		f.Add(text)
 	}

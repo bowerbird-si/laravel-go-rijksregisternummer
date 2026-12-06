@@ -61,6 +61,22 @@ func TestUnknownYearReadsBackAsUnknown(t *testing.T) {
 	}
 }
 
+// BornUnknown is BornInYear(1900, day): PHP's create('0000-00-DD', …) and
+// create('1900-00-DD', …) give the same number. The birthdays are compared
+// as they are, not through Create: the register gives numbers for an unknown
+// birth date, so no such number is made up here.
+func TestBornUnknownIsThe1900Base(t *testing.T) {
+	for _, day := range []int{0, 37, 99} {
+		if BornUnknown(day) != BornInYear(1900, day) {
+			t.Errorf("BornUnknown(%d) is not BornInYear(1900, %d)", day, day)
+		}
+	}
+	// It rejects what the others reject.
+	if _, err := Create(BornUnknown(100), 997, KindRijksregisternummer); !is(err, ErrInvalidDate) {
+		t.Errorf("day digits 100: %v", err)
+	}
+}
+
 // The century comes from the check digits, and the two formulas never agree.
 func TestCenturyComesFromTheCheckDigits(t *testing.T) {
 	var differ, samples int

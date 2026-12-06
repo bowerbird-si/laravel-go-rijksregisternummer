@@ -96,8 +96,8 @@ func peopleHandler(r *web.Request) *web.Response {
 **How it works.** `QueryInto` fills `filter` from the query string. When a submitted value fails
 its rule, the framework drops that query parameter and validates again with the default, which is
 `nil` here: the request still gets a 200, and `NationalNumber` is `nil`. So the handler checks for
-`nil` before it queries. With `?national_number=REDACTED-RRN&page=3` it answers
-`people born in 1983, page 3`; with a wrong number, or none, it answers `give national_number`.
+`nil` before it queries. With `?national_number=93091700377&page=3` it answers
+`people born in 2093, page 3`; with a wrong number, or none, it answers `give national_number`.
 
 **Pitfalls.**
 
