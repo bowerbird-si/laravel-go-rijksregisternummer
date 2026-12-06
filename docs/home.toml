@@ -1,0 +1,75 @@
+tagline = "Go port of setbased/rijksregisternummer: Belgian national register numbers for Go and Laravel for Go"
+lead = "Parses, checks, formats and creates rijksregisternummers, bisnummers and self-assigned numbers, and adds validation rules for Laravel for Go. The answers are checked against fixtures that PHP generated. A number is personal data: fmt and slog never print it, and no error names it."
+install = "go get github.com/bowerbird-si/laravel-go-rijksregisternummer"
+
+[[feature]]
+title = "Checked against PHP"
+text = "Every answer is compared with what setbased/rijksregisternummer 1.6.1 returned for the same input, in fixtures the PHP package generated. Where Go answers differently, it is a recorded decision."
+
+[[feature]]
+title = "One value type"
+text = "A rrn.Number holds a valid number and nothing else. Parse it from the human format or the digits, create it from a birthday, a sequence and a kind, and read the date, the sequence and the kind back."
+
+[[feature]]
+title = "Stricter than PHP"
+text = "Create and ComputeCheckDigits return a typed error for input PHP turns into a number: a date that does not exist, a sequence outside 1 to 998, a year outside 1900 to 2099."
+
+[[feature]]
+title = "A number is personal data"
+text = "fmt prints xx.xx.xx-xxx.xx with every verb, slog logs it with both handlers, and no error message contains the input. HumanFormat and Digits give the number to code that asks for it."
+
+[[feature]]
+title = "Validation rules for Laravel for Go"
+text = "rrnrule.Any and rrnrule.Digits check a submitted field. They fail every value that is not the text that was sent, and their messages name the field, never the number."
+
+[[feature]]
+title = "Standard library only"
+text = "The rrn package has no dependency. Only the rule package needs the framework."
+
+[[example]]
+title = "Parse a number and read its parts"
+text = "Parse a number in its human format, then read the birthday and the gender."
+lang = "go"
+code = '''
+package rrn_test
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/bowerbird-si/laravel-go-rijksregisternummer"
+)
+
+// The numbers in the examples are made up: a complete birth date and sequence
+// 997 or 998, which the register never reached for a single day.
+
+// The quick start: the README shows this example, and CI runs it.
+func Example() {
+	n, err := rrn.Parse("83.09.17-997.08")
+	if err != nil {
+		log.Fatal(err)
+	}
+	birthday, _ := n.Birthday()
+	fmt.Println(n.HumanFormat(), birthday, n.Gender())
+	// Output:
+	// 83.09.17-997.08 1983-09-17 M
+}
+'''
+
+[[example]]
+title = "Check a submitted number"
+text = "A rule for a form field. The field is required, so an empty one fails too."
+lang = "go"
+code = '''
+type RegistrationForm struct {
+	Name           string `json:"name"`
+	NationalNumber string `json:"national_number"`
+}
+
+func (f *RegistrationForm) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Name, rule.Required),
+		rule.Field(&f.NationalNumber, rule.Required, rrnrule.Digits()),
+	)
+}
+'''

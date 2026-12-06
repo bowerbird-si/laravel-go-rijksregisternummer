@@ -22,6 +22,9 @@ go get github.com/bowerbird-si/laravel-go-rijksregisternummer@main
 | --- | --- |
 | Install the package, parse, check, create and store numbers, and send them as JSON | [Getting started](getting-started.md) |
 | Check a submitted number in a Laravel for Go form | [Validation in Laravel for Go](validation.md) |
+| Ship a registration form, a filter or a database read | [Cookbook](cookbook.md) |
 | Find the Go equivalent of a PHP call, and see where Go is stricter | [Migrating from PHP](migrating-from-php.md) |
+| Know what the package keeps from leaking, and what is left to the application | [Security and privacy](security.md) |
+| Fix an error or a surprise | [Troubleshooting](troubleshooting.md) |
 
 Community package, not affiliated with Laravel.
