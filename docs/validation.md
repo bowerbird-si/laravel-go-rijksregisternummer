@@ -22,7 +22,7 @@ func (f *RegistrationForm) Rules() validation.Rules {
 }
 ```
 
-Every number on this page is made up and cannot be anybody's.
+Every number on this page is made up and cannot be anybody's today.
 
 ## A number is personal data
 
@@ -38,7 +38,12 @@ app, err := laravel.New(laravel.Options{
 ```
 
 The other fields are still flashed; the person types the number again. The rules' messages name the
-field, never the number, and the `Message` texts you write should do the same.
+field, never the number, and the `Message` texts you write should do the same. So should field names,
+map keys and labels: the framework puts them into its messages and under `errors`. A number used as a
+key of a map, as in a batch form, comes back in the 422.
+
+`DontFlash` keeps the number out of the session. It does not keep it out of a browser's history or out
+of an access log: a query string is stored in both. Send the number in a request body.
 
 ## Walkthrough
 
@@ -50,7 +55,7 @@ route.Post("/registrations", func(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	// The rule has passed, so ParseDigits cannot fail here.
+	// The field is required and the rule has passed, so ParseDigits cannot fail here.
 	n, _ := rrn.ParseDigits(form.NationalNumber)
 	year, _ := n.BirthYear()
 	return web.Text(fmt.Sprint(year))
@@ -133,6 +138,10 @@ A filter bound with `QueryInto` is different in two ways:
 An omitted `validation.Sometimes` field skips every rule there too, as long as it starts without
 `Present`: one that starts at `Present: true` is checked like a submitted value.
 
+A rejected filter falls back to its default, and the request still gets a 200. When the number must
+constrain a lookup, check that the filter holds one before the lookup: a default, or no value, is not
+a number the client sent.
+
 ## Field types
 
 Bind the field as a `string`, a `*string`, a `validation.Sometimes[string]` or a named string type
@@ -169,8 +178,10 @@ binder first, with "The national number field must be a string."; the rules fail
   field that holds a number, and rejects the zero `rrn.Number`, which `rule.Required` alone passes
   ([laravel/go-framework#461](https://github.com/laravel/go-framework/issues/461)).
 
-A rule judges the field's own value only. Other input, such as a key named `item.national_number` next
-to a nested `item` object, does not change its answer, and map keys with a dot in them work.
+For a field that holds text, a rule judges that text only. Other input, such as a key named
+`item.national_number` next to a nested `item` object, does not change its answer, and map keys with a
+dot in them work. A typed field is different: its rule looks at whether the request carries any input
+at all, as the filter above shows.
 
 ## Coming from PHP
 

@@ -41,10 +41,11 @@ func Example() {
 ```
 
 The same code is in [`example_test.go`](example_test.go); CI compiles and runs it. The package name is
-`rrn`. Every number in this README and in the guide is made up and cannot be anybody's.
+`rrn`. Every number in this README and in the guide is made up and cannot be anybody's today.
 
-A register number is personal data, so `fmt` never prints one: `String` returns `xx.xx.xx-xxx.xx`.
-Ask for the number with `HumanFormat` or `Digits` when the application means to use it:
+A register number is personal data, so `fmt` and `log/slog` never print a `Number` they are given:
+`String` returns `xx.xx.xx-xxx.xx`. Ask for the number with `HumanFormat` or `Digits` when the
+application means to use it:
 
 ```go
 n := rrn.MustParse("REDACTED-RRN")
@@ -144,7 +145,7 @@ There is nothing to configure. Import `github.com/bowerbird-si/laravel-go-rijksr
 The `rrn` package needs Go 1.27 or later and nothing else. Only `rrnrule` uses the framework.
 
 <!-- kit:counts -->
-48 tests · 183 PHP fixtures (counted by `kit readme`)
+55 tests · 183 PHP fixtures · 1 fuzz target (counted by `kit readme`)
 <!-- /kit:counts -->
 
 ## Contributing

@@ -31,7 +31,8 @@ A port promises PHP's behaviour, and each difference has to be a reviewed decisi
 - `ValidDigits` returns `false` and `ParseDigits` returns `ErrInvalidMonth` for an impossible month.
   No function panics on input.
 - Every parser, `Format` included, wants exactly 11 ASCII digits after cleaning. A trailing newline
-  is `ErrInvalidLength`, and `Format` returns such text unchanged.
+  makes the text 12 bytes, `ErrInvalidLength`; a retained tab or slash in 11 bytes is
+  `ErrInvalidCharacters`. `Format` returns such text unchanged.
 - `Create` and `ComputeCheckDigits` check their input and return `ErrInvalidKind`,
   `ErrYearOutOfRange`, `ErrInvalidDate` or `ErrSequenceOutOfRange`. The birthday is a typed `Birth`
   made with `BornOn`, `BornInYear` or `BornUnknown`; the zero `Birth` is `ErrInvalidDate`, so a
