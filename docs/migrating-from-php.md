@@ -12,7 +12,7 @@ the `Rijksregisternummer` object. Go has one value type, `rrn.Number`, that hold
 the zero value when there is none. Its methods are the object's getters, and the helpers become a
 parse followed by the same method.
 
-Every number on this page is made up and cannot be anybody's.
+Every number on this page is made up and cannot be anybody's today.
 
 ## Parsing and validating
 
@@ -21,11 +21,13 @@ Every number on this page is made up and cannot be anybody's.
 | `new Rijksregisternummer('83.09.17-997.08')` | `n, err := rrn.Parse("83.09.17-997.08")` |
 | `new Rijksregisternummer($v, '/\D/')` | `n, err := rrn.ParseDigits(rrn.Clean(v, rrn.NonDigits))` |
 | `new Rijksregisternummer($v, $anyOtherPattern)` | No counterpart: clean the text yourself, then call `rrn.ParseDigits` |
+| `new Rijksregisternummer($v, $aPatternThatDoesNotCompile)` | No counterpart. PHP warns, cleans the text to `''` and throws `UnexpectedValueException`; a `CleanMode` always compiles |
 | `UnexpectedValueException` from the constructor | An error: `errors.Is` tells which of the six checks failed |
 | `RijksregisternummerHelper::isValid('83091799708')` | `rrn.ValidDigits("83091799708")`, or `rrn.ParseDigits` for the reason |
 | `RijksregisternummerHelper::isValid(RijksregisternummerHelper::clean($v))` | `rrn.Valid(v)` |
 | `RijksregisternummerHelper::clean($v)` | `rrn.Clean(v, rrn.Separators)` |
 | `RijksregisternummerHelper::clean($v, '/\D/')` | `rrn.Clean(v, rrn.NonDigits)` |
+| `RijksregisternummerHelper::clean($v, $aPatternThatDoesNotCompile)` | No counterpart. PHP warns and returns `''`; a `CleanMode` always compiles |
 | `RijksregisternummerHelper::format('83091799708')` | `rrn.Format("83091799708")` |
 
 PHP's constructor puts the rejected text in its exception's message. Go's errors never contain the
@@ -67,8 +69,11 @@ Each getter exists on the object and as a helper that takes the 11 digits. Both 
 | `isSelfAssigned()` | `n.IsSelfAssigned()` |
 | `RijksregisternummerHelper::getBirthday('83091799708')` | `rrn.MustParse("83091799708").Birthday()`, or `ParseDigits` with its error for input you don't control |
 
-PHP's helpers expect a clean, valid number and answer something for anything else. Go's methods only
-exist on a parsed number.
+PHP's helpers expect a clean, valid number, and answer something for anything else: the shared test
+cases keep what they answer for a number `isValid()` rejects. Go's methods exist on a number that
+`Parse`, `ParseDigits` or `Create` made, and on the zero value; every one of those is valid. So the
+getters are compared where PHP's `isValid()` says `true`. For a number it rejects, the tests check the
+error Go gives instead, and the getters of an unknown birth year are tested inside the package.
 
 ## Constants
 

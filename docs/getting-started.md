@@ -13,9 +13,9 @@ configuration. Its name is `rrn`, shorter than the import path:
 import "github.com/bowerbird-si/laravel-go-rijksregisternummer"
 ```
 
-Every number on this page is made up and cannot be anybody's: a full birth date comes with sequence
-997 or 998, which the register never reached for one day, and an incomplete birth date with a year in
-the 2090s.
+Every number on this page is made up and cannot be anybody's today: a full birth date is a birthday
+nobody has yet, and an incomplete birth date has a year in the 2090s. That holds until those years
+come.
 
 ## The number
 
@@ -45,6 +45,12 @@ The check digits are 97 minus the remainder of the first nine digits divided by 
 in 2000 or later, 2,000,000,000 is added to the first nine digits first. The two formulas never give
 the same check digits, so the check digits also tell the century.
 
+The package checks this format, the one setbased/rijksregisternummer 1.6.1 checks. It does not know
+whether the register assigned a number. The year digits read as 1900 to 1999, or as 2000 to 2099 by
+the check digits' formula. Belgium's social security register also documents bisnummers with a day
+field above 31: this parser rejects those when the month is known, with `rrn.ErrInvalidDate`, as the
+PHP package does.
+
 Every `rrn.Number` other than the zero value holds a valid number. The zero value `rrn.Number{}` means
 "no number": `IsZero` reports it, `HumanFormat` and `Digits` return an empty string, and the getters
 return zero values and `false`. Values compare with `==`.
@@ -61,12 +67,18 @@ fmt.Println(n.HumanFormat()) // 83.09.17-997.08
 fmt.Println(n.Digits())      // 83091799708
 ```
 
-- `String` and `GoString` return `xx.xx.xx-xxx.xx`, and an empty string for the zero value. A
-  `Number` inside a struct, a slice or an error message prints the same way.
+- `String`, `GoString`, `Format` and `LogValue` return `xx.xx.xx-xxx.xx`, and an empty string for the
+  zero value. So `fmt` prints no digit with any verb, and `log/slog` logs none with its text handler or
+  its JSON handler, for a `Number` they are given as it is, through a pointer, or in an exported field.
 - `HumanFormat` returns `yy.mm.dd-nnn.cc` and `Digits` the 11 digits. Call them when the application
   means to use or send the number.
 - No error message and no panic of the package contains the input. `MustParse` panics with the
   error's message only.
+
+Two places are not covered. In an unexported field of another struct, `fmt` cannot reach the `Number`
+and prints its raw bytes: keep such a struct out of `fmt`, or give it a `String` method. And a value
+that holds a `Number` is marshaled as that value is marshaled: JSON of an enclosing struct, and
+`slog`'s JSON handler for one, write the number. Log such a value by its fields.
 
 ## Parse and check
 
@@ -82,8 +94,8 @@ c, err := rrn.ParseDigits("83091799708") // the digits only
 ```
 
 All three give the same number. `Parse` removes the same characters as PHP's default, so a tab, a
-newline or a slash stays and makes the text the wrong length. `Valid` and `ValidDigits` answer the same
-questions with a `bool`.
+newline or a slash stays: the text is then not 11 digits, or one of the 11 bytes is not a digit.
+`Valid` and `ValidDigits` answer the same questions with a `bool`.
 
 When a number is rejected, the error says why. `Parse` and `ParseDigits` check in this order and report
 the first problem:
@@ -139,7 +151,8 @@ var example = rrn.MustParse("83.09.17-997.08")
 name. A bisnummer with unknown gender, such as `83.29.17-998.50`, has `rrn.GenderUnknown`; every other
 kind has the gender of its sequence number.
 
-When the month is unknown, only the year is known:
+When the month is unknown, only the year is known. The year is unknown too when its digits are 00:
+then `BirthYear` gives `false`.
 
 ```go
 n := rrn.MustParse("96.00.99-998.17")
@@ -224,6 +237,8 @@ type Person struct {
 - `MarshalText` writes the human format; the zero value writes an empty string. JSON and form data
   therefore carry the number: putting a `Number` in a response is a decision to send personal data.
 - `UnmarshalText` reads what `Parse` reads, with or without separators. Empty text gives the zero value.
+- A JSON `null` leaves the field as it was: nothing is read into it, where an empty string gives the
+  zero value and SQL `NULL` does too.
 - On an error, `UnmarshalText` leaves the variable as it was.
 
 To check a number that a client submits to a Laravel for Go app, bind it as a string instead; see
@@ -231,13 +246,13 @@ To check a number that a client submits to a Laravel for Go app, bind it as a st
 
 ## Databases
 
-`rrn.Number` implements `driver.Valuer` and `sql.Scanner`:
+`rrn.Number` implements `driver.Valuer`, and `*rrn.Number` implements `sql.Scanner`:
 
 - It is stored as the 11 digits, which fit a `CHAR(11)` column.
 - The zero value is stored as `NULL`, and `NULL` scans back to the zero value.
 - `Scan` reads what `Parse` reads, from a string or bytes. An empty string is `rrn.ErrInvalidLength`, so
-  an empty column never turns into `NULL` by being read and written back. Any other type is an error
-  that names the type, not the value.
+  an empty column never turns into `NULL` by being read and written back. A value of any other type is
+  an error that names the kind of the value, never the value.
 - On an error, `Scan` leaves the variable as it was.
 
 A database is a place where personal data stays for a long time. Store the number only where the

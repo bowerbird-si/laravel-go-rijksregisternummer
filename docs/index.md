@@ -8,9 +8,9 @@ digits. It is a rijksregisternummer, a bisnummer or a self-assigned number, told
 The `rrn` package parses, checks, formats, creates and stores numbers using the standard library only.
 The `rrnrule` package adds validation rules for Laravel for Go.
 
-A register number is personal data. `fmt` never prints one, no error message contains one, and the
-validation messages name the field, never the number. Every number in this guide is made up and cannot
-be anybody's.
+A register number is personal data. `fmt` and `log/slog` never print a `Number` they are given, no
+error message contains one, and the validation messages name the field, never the number. Every number
+in this guide is made up and cannot be anybody's today.
 
 The package is a pre-release. Install it from the main branch:
 
