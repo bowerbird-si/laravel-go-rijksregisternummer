@@ -239,6 +239,17 @@ func newTestApp(t *testing.T) *laraveltest.Client {
 					return stringFilterResponse(r, &notANumber)
 				})
 				route.Get("/sometimes-typed-filter", sometimesTypedFilterResponse)
+				route.Get("/required-typed-filter", func(r *web.Request) *web.Response {
+					form := requiredTypedFilter{NationalNumber: rrn.MustParse(digits), Page: 1}
+					if err := r.QueryInto(&form); err != nil {
+						return web.Fail(err)
+					}
+					return web.Text(fmt.Sprintf("%s %d", form.NationalNumber.Digits(), form.Page))
+				})
+				route.Get("/nested-typed-filter", outerTypedFilterResponse)
+				route.Get("/nested-string-filter", outerStringFilterResponse)
+				route.Get("/present-typed-filter", presentTypedFilterResponse)
+				route.Get("/present-string-filter", presentStringFilterResponse)
 				route.Post("/typed-batch", func(r *web.Request) *web.Response { return ok[typedBatchForm](r) })
 				route.Post("/item", func(r *web.Request) *web.Response { return ok[itemForm](r) })
 				// Types the binder reads from text, with a rule chosen per mode.

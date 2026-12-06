@@ -31,10 +31,10 @@ fails.
   PHP's constructor) and `Digits` (exactly 11 digits, as PHP's `isValid()`). The zero `Rule` is `Any`.
   `Message` replaces the text. A failure's rule name is `rrn`.
 - The rule is not implicit: a missing, null or blank field is left to `rule.Required`, as for most of
-  the framework's own rules. With `QueryInto`, a default that is not blank is checked like a
-  submitted value.
-- A string, or a named string type without `UnmarshalText`, is checked with the mode's parser.
-  Numbers, booleans, lists and maps fail. The rule never looks at other input.
+  the framework's own rules. With `QueryInto`, a default that is not blank is
+  checked like a submitted value, when validation falls back to it.
+- A string, or a named string type without `UnmarshalText`, is checked with the mode's parser, and
+  with nothing else. Numbers, booleans, lists and maps fail.
 - A named string type with `UnmarshalText` fails every rule: the binder gives it the digits of a JSON
   number. A `json.Number` field fails every rule too. The binder fills it from a string only, so a JSON
   number fails in the binder first, and the type itself stands for a number.
@@ -42,10 +42,11 @@ fails.
   check of where one value came from: `Any` accepts a typed value only when the request carries no
   input at all (`len(field.Input()) == 0`). With `QueryInto` that fails a typed default as soon as
   the query has one parameter, and Laravel then drops every parameter and returns the starting values
-  with a 200. So the guide says to bind the number as a string in a form and in a filter, or as an
-  omitted `validation.Sometimes[rrn.Number]`, which skips every rule. Without request input, where
-  the value was set in code, `Any` accepts a typed value that holds a number and rejects the zero
-  value. `Digits` rejects a typed value whenever the rule runs.
+  with a 200, or answers 400 when a dropped parameter would be required. So the guide says to bind
+  the number as a string in a form and in a filter, or as an omitted
+  `validation.Sometimes[rrn.Number]` that starts without `Present`, which skips every rule. Without
+  request input, where the value was set in code, `Any` accepts a typed value that holds a number
+  and rejects the zero value. `Digits` rejects a typed value whenever the rule runs.
 - The default messages name the field, never the number. The package doc, the example and the guide
   set `web.Errors{DontFlash: …}` for the field.
 

@@ -31,18 +31,19 @@ const (
 // The field is a string, a *string, a validation.Sometimes[string] or a named
 // string type without UnmarshalText. The rule is not implicit, like most of
 // the framework's own: a field that is missing, null or bound blank is
-// skipped, and an omitted Sometimes field skips every rule. Add rule.Required
+// skipped, and an omitted Sometimes field skips every rule. In a filter bound
+// with QueryInto, start a Sometimes field without Present. Add rule.Required
 // when the field must be sent.
 //
-// The binder hands the digits of a JSON number to any type that reads itself
-// from text, and a rule cannot see which form was sent either. So when the
-// rule runs, it fails a field typed rrn.Number that was bound from request
-// input, and a named string type with UnmarshalText or json.Number. Bind the
-// number as a string in a form, and in a filter bound with QueryInto:
-// there Any fails a typed default as soon as the query has a parameter, and
-// Laravel then drops every parameter. Without request input, Any accepts a
-// typed field that holds a number, and rejects the zero value; see
-// checkBound.
+// The binder hands the digits of a JSON number to any type on the generic
+// UnmarshalText path, and a rule cannot see which form was sent either. So
+// when the rule runs, it fails a field typed rrn.Number that was bound from
+// request input, and a named string type with UnmarshalText or json.Number.
+// Bind the number as a string in a form, and in a filter bound with
+// QueryInto: there Any fails a typed default as soon as the query has a
+// parameter, and Laravel then drops every parameter, or answers 400 when one
+// of them is required. Without request input, Any accepts a typed field that
+// holds a number, and rejects the zero value; see checkBound.
 //
 // A value that binds as blank is skipped before the rule runs. A type whose
 // UnmarshalText reads a number into empty text leaves its bound text empty, so
@@ -131,10 +132,11 @@ func (r Rule) checkText(value any) bool {
 	return err == nil
 }
 
-// readsText reports whether a bound value of type t cannot be trusted to be
-// the text that was submitted. The binder gives a type with UnmarshalText the
-// digits of a JSON number as text. It fills json.Number from a string only,
-// but that type names a number all the same.
+// readsText reports whether a rule must fail a bound value of type t, because
+// it cannot be trusted to be the text that was submitted. The binder gives a
+// type with UnmarshalText, on its generic text path, the digits of a JSON
+// number as text. json.Number is not on that path (the binder fills it from a
+// string only); it is excluded by policy, because the type names a number.
 func readsText(t reflect.Type) bool {
 	return t == jsonNumberType || reflect.PointerTo(t).Implements(textUnmarshalerType)
 }
@@ -146,9 +148,10 @@ func readsText(t reflect.Type) bool {
 // Any accepts a typed value, and only where the request carries no input at
 // all: then the value was set in code. That is not a check of where this one
 // value came from: with QueryInto, Any fails a typed default as soon as the
-// query has a parameter, and Laravel then drops every parameter. Where Any
-// accepts a typed value it must hold a number, because rule.Required alone
-// passes a zero rrn.Number.
+// query has a parameter, and Laravel then drops every parameter, or answers
+// 400 when a dropped parameter would be required. Where Any accepts a typed
+// value it must hold a number, because rule.Required alone passes a zero
+// rrn.Number.
 func (r Rule) checkBound(value rrn.Number, field validation.Field) bool {
 	return r.mode == modeAny && !value.IsZero() && len(field.Input()) == 0
 }

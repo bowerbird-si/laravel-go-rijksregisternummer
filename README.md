@@ -144,7 +144,7 @@ There is nothing to configure. Import `github.com/bowerbird-si/laravel-go-rijksr
 The `rrn` package needs Go 1.27 or later and nothing else. Only `rrnrule` uses the framework.
 
 <!-- kit:counts -->
-45 tests · 183 PHP fixtures (counted by `kit readme`)
+48 tests · 183 PHP fixtures (counted by `kit readme`)
 <!-- /kit:counts -->
 
 ## Contributing
