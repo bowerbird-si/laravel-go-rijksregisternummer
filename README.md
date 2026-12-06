@@ -148,6 +148,12 @@ The `rrn` package needs Go 1.27 or later and nothing else. Only `rrnrule` uses t
 55 tests · 183 PHP fixtures · 1 fuzz target (counted by `kit readme`)
 <!-- /kit:counts -->
 
+<!-- kit:related -->
+## Related packages
+
+- [`laravel-rust-rijksregisternummer`](https://github.com/bowerbird-si/laravel-rust-rijksregisternummer): the Rust version of this package.
+<!-- /kit:related -->
+
 ## Contributing
 
 Issues and pull requests of every size are welcome: bug reports, failing test cases, docs fixes and new
