@@ -3,8 +3,6 @@ package rrn_test
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -12,88 +10,43 @@ import (
 	"github.com/bowerbird-si/laravel-go-rijksregisternummer"
 )
 
-// Every number in this file is made up, by the rule the two ports share: a
-// complete birth date with sequence 997 (a man) or 998 (a woman), except one
-// number with sequence 001 and a birthday in 2099. The register numbers a
-// day's births in order and by gender, so a sequence near 1000 was never
-// given. A number with an incomplete birth date has a year in the 2090s here.
-// Each expected value was produced by setbased/rijksregisternummer 1.6.1 on
-// PHP 8.5 for these inputs.
+// Every number in this file comes from the fixtures' inventory, where PHP
+// made it, or is built at run time as samples_test.go describes. Each
+// expected value is what the inventory says PHP 1.6.1 answered, or what the
+// format says (oracle_test.go).
 
-type sample struct {
-	id     string
-	birth  rrn.Birth
-	seq    int
-	kind   rrn.Kind
-	number string // the digits, as PHP's create wrote them
-	check  int    // PHP's computeCheckDigits, as a number
-
-	birthday string // PHP's getBirthday, "" for null
-	year     any    // PHP's getBirthYear, nil for null
-	month    any    // PHP's getBirthMonth, nil for null
-	day      any    // PHP's getBirthDayOfMonth, nil for null
-	gender   string // PHP's getGender
-	bis      bool   // PHP's isBis
-	isRRN    bool   // PHP's isRijksregisternummer
-	self     bool   // PHP's isSelfAssigned
-	known    bool   // PHP's isKnownBirthday
-}
-
-var samples = []sample{
-	{"rrn-male-2071", rrn.BornOn(2071, time.March, 8), 997, rrn.KindRijksregisternummer, "71030899713", 13,
-		"2071-03-08", 2071, 3, 8, "M", false, true, false, true},
-	{"rrn-female-2071", rrn.BornOn(2071, time.March, 8), 998, rrn.KindRijksregisternummer, "71030899812", 12,
-		"2071-03-08", 2071, 3, 8, "F", false, true, false, true},
-	{"rrn-male-1900", rrn.BornOn(1900, time.January, 1), 997, rrn.KindRijksregisternummer, "00010199747", 47,
-		"1900-01-01", 1900, 1, 1, "M", false, true, false, true},
-	{"rrn-female-1904", rrn.BornOn(1904, time.June, 15), 998, rrn.KindRijksregisternummer, "04061599836", 36,
-		"1904-06-15", 1904, 6, 15, "F", false, true, false, true},
-	{"rrn-male-2000", rrn.BornOn(2000, time.January, 1), 997, rrn.KindRijksregisternummer, "00010199776", 76,
-		"2000-01-01", 2000, 1, 1, "M", false, true, false, true},
-	{"rrn-leap-2064", rrn.BornOn(2064, time.February, 29), 998, rrn.KindRijksregisternummer, "64022999804", 4,
-		"2064-02-29", 2064, 2, 29, "F", false, true, false, true},
-	{"rrn-low-2099", rrn.BornOn(2099, time.January, 1), 1, rrn.KindRijksregisternummer, "99010100147", 47,
-		"2099-01-01", 2099, 1, 1, "M", false, true, false, true},
-	{"bis-unknown-2071", rrn.BornOn(2071, time.March, 8), 997, rrn.KindBisnummerUnknownGender, "71230899756", 56,
-		"2071-03-08", 2071, 3, 8, "", true, false, false, true},
-	{"bis-known-2071", rrn.BornOn(2071, time.March, 8), 998, rrn.KindBisnummerKnownGender, "71430899801", 1,
-		"2071-03-08", 2071, 3, 8, "F", true, false, false, true},
-	{"self-assigned-2071", rrn.BornOn(2071, time.March, 8), 997, rrn.KindSelfAssigned, "71630899745", 45,
-		"2071-03-08", 2071, 3, 8, "M", false, false, true, true},
-	{"bis-known-1983", rrn.BornOn(1983, time.September, 17), 998, rrn.KindBisnummerKnownGender, "83491799893", 93,
-		"1983-09-17", 1983, 9, 17, "F", true, false, false, true},
-	// PHP: create('2090-00-37', 998, 1) and create('2091-00-00', 997, 2). The
-	// month is unknown; the day digits can be anything. The year is known.
-	{"month-unknown-2090", rrn.BornInYear(2090, 37), 998, rrn.KindRijksregisternummer, "90003799805", 5,
-		"", 2090, nil, nil, "F", false, true, false, false},
-	{"month-unknown-2091", rrn.BornInYear(2091, 0), 997, rrn.KindBisnummerUnknownGender, "91200099716", 16,
-		"", 2091, nil, nil, "", true, false, false, false},
-}
-
-func (s sample) parsed(t *testing.T) rrn.Number {
-	t.Helper()
-	n, err := rrn.ParseDigits(s.number)
-	if err != nil {
-		t.Fatalf("%s: ParseDigits(%q): %v", s.id, s.number, err)
-	}
-	return n
-}
-
+// TestCreateMatchesPHP: for every number of the inventory whose inputs Go
+// accepts, Create gives the number PHP's create made for them, and
+// ComputeCheckDigits gives PHP's check digits.
 func TestCreateMatchesPHP(t *testing.T) {
-	for _, s := range samples {
-		t.Run(s.id, func(t *testing.T) {
-			n, err := rrn.Create(s.birth, s.seq, s.kind)
+	inv := loadInventory(t)
+	checked := 0
+	for _, key := range inventoryKeys(t, inv) {
+		s := inv.Numbers[key]
+		year, month, day, monthUnknown, isDate := birthParts(s.Birthday)
+		if createError(isDate, year, month, day, s.Sequence, s.Type, monthUnknown) != nil {
+			// Go rejects these inputs; the shared fixtures hold what PHP made
+			// of them (conformance_test.go).
+			continue
+		}
+		checked++
+		t.Run(key, func(t *testing.T) {
+			birth := birth(year, month, day, monthUnknown, isDate)
+			n, err := rrn.Create(birth, s.Sequence, rrn.Kind(s.Type))
 			if err != nil {
 				t.Fatalf("Create: %v", err)
 			}
-			if got := n.Digits(); got != s.number {
-				t.Errorf("Create gave %s, PHP gives %s", got, s.number)
+			if got := n.Digits(); got != s.Value || got != createOracle(year, month, day, s.Sequence, s.Type, monthUnknown) {
+				t.Error("Create did not give the number the inventory and the format give")
 			}
-			check, err := rrn.ComputeCheckDigits(s.birth, s.seq, s.kind)
-			if err != nil || check != s.check {
-				t.Errorf("ComputeCheckDigits = %d, %v; PHP gives %02d", check, err, s.check)
+			check, err := rrn.ComputeCheckDigits(birth, s.Sequence, rrn.Kind(s.Type))
+			if err != nil || two(check) != s.Value[9:] {
+				t.Error("ComputeCheckDigits did not give PHP's check digits")
 			}
 		})
+	}
+	if checked == 0 {
+		t.Fatal("no inventory number has inputs Go accepts")
 	}
 }
 
@@ -102,167 +55,196 @@ func assertPart(t *testing.T, name string, got int, known bool, want any) {
 	t.Helper()
 	if want == nil {
 		if known || got != 0 {
-			t.Errorf("%s = %d, %v; PHP gives null", name, got, known)
+			t.Errorf("%s = %d, %v; the format says unknown", name, got, known)
 		}
 		return
 	}
 	if !known || got != want.(int) {
-		t.Errorf("%s = %d, %v; PHP gives %v", name, got, known, want)
+		t.Errorf("%s = %d, %v; the format says %v", name, got, known, want)
 	}
 }
 
+// TestGettersMatchPHP: for every valid number of the inventory, the getters
+// answer what its digits say, as PHP's getters do.
 func TestGettersMatchPHP(t *testing.T) {
-	for _, s := range samples {
-		t.Run(s.id, func(t *testing.T) {
-			n := s.parsed(t)
+	inv := loadInventory(t)
+	checked := 0
+	for _, key := range inventoryKeys(t, inv) {
+		s := inv.Numbers[key]
+		if s.IsValid != "valid" {
+			continue
+		}
+		checked++
+		t.Run(key, func(t *testing.T) {
+			n := parseNumber(t, s.Value)
+			d := s.Value
+			yy, mm, dd := atoi(d[0:2]), atoi(d[2:4]), atoi(d[4:6])
+			monthKnown := band(mm) != 0
+			yearKnown := !(yy == 0 && !monthKnown)
+			year := century(yy, bornLater(d))
+			sequence, check := atoi(d[6:9]), atoi(d[9:11])
 
 			birthday, known := n.Birthday()
-			if s.birthday == "" {
-				if known || birthday != (rrn.Date{}) {
-					t.Errorf("Birthday = %v, %v; PHP gives null", birthday, known)
+			if monthKnown {
+				if !known || birthday.String() != four(year)+"-"+two(mm%20)+"-"+two(dd) {
+					t.Errorf("Birthday = %v, %v; the format says %04d-%02d-%02d", birthday, known, year, mm%20, dd)
 				}
-			} else if !known || birthday.String() != s.birthday {
-				t.Errorf("Birthday = %v, %v; PHP gives %s", birthday, known, s.birthday)
+			} else if known || birthday != (rrn.Date{}) {
+				t.Errorf("Birthday = %v, %v; the format says unknown", birthday, known)
 			}
 
-			year, known := n.BirthYear()
-			assertPart(t, "BirthYear", year, known, s.year)
-			month, known := n.BirthMonth()
-			assertPart(t, "BirthMonth", int(month), known, s.month)
+			y, known := n.BirthYear()
+			if yearKnown {
+				assertPart(t, "BirthYear", y, known, year)
+			} else {
+				assertPart(t, "BirthYear", y, known, nil)
+			}
+			m, known := n.BirthMonth()
+			if monthKnown {
+				assertPart(t, "BirthMonth", int(m), known, mm%20)
+			} else {
+				assertPart(t, "BirthMonth", int(m), known, nil)
+			}
 			day, known := n.BirthDayOfMonth()
-			assertPart(t, "BirthDayOfMonth", day, known, s.day)
-
-			if n.IsKnownBirthday() != s.known {
-				t.Errorf("IsKnownBirthday = %v; PHP gives %v", n.IsKnownBirthday(), s.known)
+			if monthKnown {
+				assertPart(t, "BirthDayOfMonth", day, known, dd)
+			} else {
+				assertPart(t, "BirthDayOfMonth", day, known, nil)
 			}
-			if got := n.CheckDigits(); got != s.check {
-				t.Errorf("CheckDigits = %d; PHP gives %d", got, s.check)
+			if n.IsKnownBirthday() != monthKnown {
+				t.Errorf("IsKnownBirthday = %v; the format says %v", n.IsKnownBirthday(), monthKnown)
 			}
-			if got := n.SequenceNumber(); got != s.seq {
-				t.Errorf("SequenceNumber = %d; PHP gives %d", got, s.seq)
+			if got := n.CheckDigits(); got != check {
+				t.Errorf("CheckDigits = %d; the digits say %d", got, check)
 			}
-			if got := n.Gender().String(); got != s.gender {
-				t.Errorf("Gender = %q; PHP gives %q", got, s.gender)
+			if got := n.SequenceNumber(); got != sequence {
+				t.Errorf("SequenceNumber = %d; the digits say %d", got, sequence)
 			}
-			if got := int(n.Kind()); got != int(s.kind) {
-				t.Errorf("Kind = %d; PHP's getType gives %d", got, s.kind)
+			// The gender is the sequence's, except for a bisnummer whose
+			// gender is unknown.
+			gender := ""
+			if s.Type != 2 {
+				gender = map[bool]string{true: "M", false: "F"}[sequence%2 == 1]
 			}
-			if n.IsBis() != s.bis || n.IsRijksregisternummer() != s.isRRN || n.IsSelfAssigned() != s.self {
-				t.Errorf("IsBis, IsRijksregisternummer, IsSelfAssigned = %v, %v, %v; PHP gives %v, %v, %v",
-					n.IsBis(), n.IsRijksregisternummer(), n.IsSelfAssigned(), s.bis, s.isRRN, s.self)
+			if got := n.Gender().String(); got != gender {
+				t.Errorf("Gender = %q; the format says %q", got, gender)
 			}
-			d := s.number
-			if got, want := n.HumanFormat(), d[:2]+"."+d[2:4]+"."+d[4:6]+"-"+d[6:9]+"."+d[9:]; got != want {
-				t.Errorf("HumanFormat = %q, PHP's format gives %q", got, want)
+			if got := int(n.Kind()); got != s.Type {
+				t.Errorf("Kind = %d; the inventory says %d", got, s.Type)
+			}
+			bis, isRRN, self := s.Type == 2 || s.Type == 4, s.Type == 1, s.Type == 5
+			if n.IsBis() != bis || n.IsRijksregisternummer() != isRRN || n.IsSelfAssigned() != self {
+				t.Errorf("IsBis, IsRijksregisternummer, IsSelfAssigned = %v, %v, %v; the format says %v, %v, %v",
+					n.IsBis(), n.IsRijksregisternummer(), n.IsSelfAssigned(), bis, isRRN, self)
+			}
+			if got := n.HumanFormat(); got != human(d) {
+				t.Errorf("HumanFormat = %q; the format says %q", got, human(d))
 			}
 		})
 	}
+	if checked == 0 {
+		t.Fatal("the inventory has no valid number")
+	}
 }
 
-// craft returns a number whose first nine digits are firstNine and whose check
-// digits are right, computed without the package.
-func craft(firstNine string, born2000 bool) string {
-	n, err := strconv.ParseUint(firstNine, 10, 64)
-	if err != nil {
-		panic(err)
-	}
-	if born2000 {
-		n += 2000000000
-	}
-	return fmt.Sprintf("%s%02d", firstNine, 97-n%97)
+func four(n int) string {
+	return string([]byte{'0' + byte(n/1000%10), '0' + byte(n/100%10), '0' + byte(n/10%10), '0' + byte(n%10)})
 }
 
 func TestParseDigitsReportsWhy(t *testing.T) {
+	d := aNumber(t).Digits()
+	yy, mm, dd, seq := d[:2], d[2:4], d[4:6], d[6:9]
+	later := bornLater(d)
 	for _, tc := range []struct {
 		name  string
 		input string
 		want  error
 	}{
 		{"empty", "", rrn.ErrInvalidLength},
-		{"ten digits", "7103089971", rrn.ErrInvalidLength},
-		{"twelve digits", "710308997131", rrn.ErrInvalidLength},
-		{"trailing newline", "71030899713\n", rrn.ErrInvalidLength},
-		{"leading space", " 71030899713", rrn.ErrInvalidLength},
-		{"a letter", "7103089971x", rrn.ErrInvalidCharacters},
-		{"a byte that is not text", "\xff1030899713", rrn.ErrInvalidCharacters},
-		{"a digit that is not ASCII takes three bytes", "７1030899713", rrn.ErrInvalidLength},
-		// PHP's README gives this as a valid example; PHP answers false.
-		{"the README example", "66041066600", rrn.ErrInvalidChecksum},
-		{"a wrong check digit", "71030899714", rrn.ErrInvalidChecksum},
-		{"impossible month 13", craft("831309997", false), rrn.ErrInvalidMonth},
-		{"impossible month 19", craft("831909997", false), rrn.ErrInvalidMonth},
-		{"impossible month 33", craft("833309997", false), rrn.ErrInvalidMonth},
-		{"impossible month 39", craft("833909997", false), rrn.ErrInvalidMonth},
-		{"impossible month 53", craft("835309997", false), rrn.ErrInvalidMonth},
-		{"impossible month 59", craft("835909997", false), rrn.ErrInvalidMonth},
-		{"impossible month 73", craft("837309997", false), rrn.ErrInvalidMonth},
-		{"impossible month 99", craft("839909997", false), rrn.ErrInvalidMonth},
-		{"30 February", craft("830230997", false), rrn.ErrInvalidDate},
-		{"31 April", craft("830431997", false), rrn.ErrInvalidDate},
-		{"29 February 1900", craft("000229997", false), rrn.ErrInvalidDate},
-		{"day 0", craft("830900997", false), rrn.ErrInvalidDate},
-		{"sequence 0", craft("830917000", false), rrn.ErrSequenceOutOfRange},
-		{"sequence 999", craft("830917999", false), rrn.ErrSequenceOutOfRange},
+		{"ten digits", d[:10], rrn.ErrInvalidLength},
+		{"twelve digits", d + "1", rrn.ErrInvalidLength},
+		{"trailing newline", d + "\n", rrn.ErrInvalidLength},
+		{"leading space", " " + d, rrn.ErrInvalidLength},
+		{"a letter", d[:10] + "x", rrn.ErrInvalidCharacters},
+		{"a byte that is not text", "\xff" + d[1:], rrn.ErrInvalidCharacters},
+		{"a digit that is not ASCII takes three bytes", "７" + d[1:], rrn.ErrInvalidLength},
+		{"a wrong check digit", wrongCheck(d), rrn.ErrInvalidChecksum},
+		{"impossible month 13", craft(yy+"13"+dd+seq, later), rrn.ErrInvalidMonth},
+		{"impossible month 19", craft(yy+"19"+dd+seq, later), rrn.ErrInvalidMonth},
+		{"impossible month 33", craft(yy+"33"+dd+seq, later), rrn.ErrInvalidMonth},
+		{"impossible month 39", craft(yy+"39"+dd+seq, later), rrn.ErrInvalidMonth},
+		{"impossible month 53", craft(yy+"53"+dd+seq, later), rrn.ErrInvalidMonth},
+		{"impossible month 59", craft(yy+"59"+dd+seq, later), rrn.ErrInvalidMonth},
+		{"impossible month 73", craft(yy+"73"+dd+seq, later), rrn.ErrInvalidMonth},
+		{"impossible month 99", craft(yy+"99"+dd+seq, later), rrn.ErrInvalidMonth},
+		{"30 February", craft(yy+"02"+"30"+seq, later), rrn.ErrInvalidDate},
+		{"31 April", craft(yy+"04"+"31"+seq, later), rrn.ErrInvalidDate},
+		// 1900 is not a leap year. The number is one the register never assigns.
+		{"29 February 1900", craft("000229"+seq, false), rrn.ErrInvalidDate},
+		{"day 0", craft(yy+mm+"00"+seq, later), rrn.ErrInvalidDate},
+		{"sequence 0", craft(yy+mm+dd+"000", later), rrn.ErrSequenceOutOfRange},
+		{"sequence 999", craft(yy+mm+dd+"999", later), rrn.ErrSequenceOutOfRange},
 		// The order of the checks: length, characters, checksum, month, date, sequence.
-		{"a letter in a longer text", "7103089971x\n", rrn.ErrInvalidLength},
-		{"a letter and a wrong check digit", "710308997xx", rrn.ErrInvalidCharacters},
-		{"a wrong check digit and an impossible month", "83130999700", rrn.ErrInvalidChecksum},
-		{"an impossible month and sequence 0", craft("831309000", false), rrn.ErrInvalidMonth},
-		{"an impossible date and sequence 0", craft("830230000", false), rrn.ErrInvalidDate},
+		{"a letter in a longer text", d[:10] + "x\n", rrn.ErrInvalidLength},
+		{"a letter and a wrong check digit", d[:9] + "xx", rrn.ErrInvalidCharacters},
+		{"a wrong check digit and an impossible month", yy + "13" + dd + seq + "00", rrn.ErrInvalidChecksum},
+		{"an impossible month and sequence 0", craft(yy+"13"+dd+"000", later), rrn.ErrInvalidMonth},
+		{"an impossible date and sequence 0", craft(yy+"02"+"30"+"000", later), rrn.ErrInvalidDate},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			n, err := rrn.ParseDigits(tc.input)
 			if !errors.Is(err, tc.want) {
-				t.Fatalf("ParseDigits(%q) error = %v, want %v", tc.input, err, tc.want)
+				t.Fatalf("ParseDigits error = %v, want %v", err, tc.want)
 			}
 			if !n.IsZero() {
-				t.Errorf("an error came with %s", n.Digits())
+				t.Error("an error came with a number")
 			}
 			if rrn.ValidDigits(tc.input) {
-				t.Errorf("ValidDigits(%q) = true", tc.input)
+				t.Error("ValidDigits is true")
 			}
-			if err != nil && strings.Contains(err.Error(), strings.TrimSpace(tc.input)) && len(tc.input) == 11 {
-				t.Errorf("error %q contains the input", err)
+			if err != nil && len(tc.input) == 11 && strings.Contains(err.Error(), tc.input) {
+				t.Error("the error contains the input")
 			}
 		})
 	}
 
-	// 29 February is valid in 2000, with the 2000s check digits.
-	if _, err := rrn.ParseDigits("00022999719"); err != nil {
-		t.Errorf("29 February 2000: %v", err)
+	// 29 February is a date in 2096, with the 2000s check digits.
+	if _, err := rrn.ParseDigits(craft("960229"+seq, true)); err != nil {
+		t.Errorf("29 February 2096: %v", err)
 	}
-	for _, s := range samples {
-		if _, err := rrn.ParseDigits(s.number); err != nil {
-			t.Errorf("%s: %v", s.id, err)
-		}
-		if !rrn.ValidDigits(s.number) {
-			t.Errorf("%s: ValidDigits = false", s.id)
+	inv := loadInventory(t)
+	for _, key := range inventoryKeys(t, inv) {
+		if s := inv.Numbers[key]; s.IsValid == "valid" {
+			if !rrn.ValidDigits(s.Value) {
+				t.Errorf("%s: ValidDigits is false", key)
+			}
 		}
 	}
 }
 
 func TestClean(t *testing.T) {
+	d := aNumber(t).Digits()
 	const other = rrn.CleanMode(9)
 	for _, tc := range []struct {
 		input string
 		mode  rrn.CleanMode
 		want  string
 	}{
-		{"71.03.08-997.13", rrn.Separators, "71030899713"},
-		{"71 03 08-997.13", rrn.Separators, "71030899713"},
-		{"71030899713", rrn.Separators, "71030899713"},
+		{human(d), rrn.Separators, d},
+		{spaced(d), rrn.Separators, d},
+		{d, rrn.Separators, d},
 		{"71_03_08", rrn.Separators, "71_03_08"},
 		{"abc", rrn.Separators, "abc"},
 		{"", rrn.Separators, ""},
 		{"...", rrn.Separators, ""},
 		// PHP's default leaves a tab.
-		{"7103089971\t3", rrn.Separators, "7103089971\t3"},
-		{"71.03.08-997.13", rrn.NonDigits, "71030899713"},
+		{d[:10] + "\t" + d[10:], rrn.Separators, d[:10] + "\t" + d[10:]},
+		{human(d), rrn.NonDigits, d},
 		{"71a03b", rrn.NonDigits, "7103"},
 		{"71\t03", rrn.NonDigits, "7103"},
 		{"71é03", rrn.NonDigits, "7103"},
 		{"７103", rrn.NonDigits, "103"},
-		{"71.03.08-997.13", other, "71.03.08-997.13"},
+		{human(d), other, human(d)},
 	} {
 		if got := rrn.Clean(tc.input, tc.mode); got != tc.want {
 			t.Errorf("Clean(%q, %d) = %q, want %q", tc.input, tc.mode, got, tc.want)
@@ -271,18 +253,20 @@ func TestClean(t *testing.T) {
 }
 
 func TestFormat(t *testing.T) {
+	d := aNumber(t).Digits()
+	f := pick(t, keyLeadingZero).Value
 	for _, tc := range []struct{ input, want string }{
-		{"71030899713", "71.03.08-997.13"},
-		{"00010199747", "00.01.01-997.47"},
+		{d, human(d)},
+		{f, human(f)},
 		// It does not check the check digits, as PHP does not.
-		{"66041066600", "66.04.10-666.00"},
-		{"abc", "abc"},
+		{wrongCheck(d), human(wrongCheck(d))},
+		{"abcdefghijk", "abcdefghijk"},
 		{"", ""},
-		{"7103089971", "7103089971"},
-		{"710308997131", "710308997131"},
-		{"71.03.08-997.13", "71.03.08-997.13"},
+		{d[:10], d[:10]},
+		{d + "1", d + "1"},
+		{human(d), human(d)},
 		// PHP drops the newline and formats the number. Go returns the text.
-		{"71030899713\n", "71030899713\n"},
+		{d + "\n", d + "\n"},
 	} {
 		if got := rrn.Format(tc.input); got != tc.want {
 			t.Errorf("Format(%q) = %q, want %q", tc.input, got, tc.want)
@@ -291,29 +275,31 @@ func TestFormat(t *testing.T) {
 }
 
 func TestParseRemovesSeparators(t *testing.T) {
-	n, err := rrn.Parse("71.03.08-997.13")
+	n := aNumber(t)
+	d, h := n.Digits(), n.HumanFormat()
+	got, err := rrn.Parse(h)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n.Digits() != "71030899713" {
-		t.Errorf("Parse gave %s", n.Digits())
+	if got != n {
+		t.Errorf("Parse gave %s", got.Digits())
 	}
-	for _, input := range []string{"71030899713", "71 03 08-997.13", "710308997.13"} {
+	for _, input := range []string{d, spaced(d), d[:4] + "." + d[4:]} {
 		if !rrn.Valid(input) {
 			t.Errorf("Valid(%q) = false", input)
 		}
 	}
 	// PHP's default leaves a tab, so the number is not 11 digits long.
-	if rrn.Valid("7103089971\t3") {
+	if rrn.Valid(d[:10] + "\t" + d[10:]) {
 		t.Error("Valid removed a tab")
 	}
 	// Another cleaning is Clean followed by ParseDigits.
-	fromJunk, err := rrn.ParseDigits(rrn.Clean("71a03b08-997.13", rrn.NonDigits))
-	if err != nil || fromJunk.Digits() != "71030899713" {
+	fromJunk, err := rrn.ParseDigits(rrn.Clean(d[:2]+"a"+d[2:4]+"b"+d[4:], rrn.NonDigits))
+	if err != nil || fromJunk != n {
 		t.Errorf("Clean with NonDigits then ParseDigits gave %s, %v", fromJunk.Digits(), err)
 	}
-	cleaned, err := rrn.ParseDigits(rrn.Clean("71\t03\t08-997.13", rrn.NonDigits))
-	if err != nil || cleaned.Digits() != "71030899713" {
+	cleaned, err := rrn.ParseDigits(rrn.Clean(d[:2]+"\t"+d[2:4]+"\t"+d[4:6]+"\t"+d[6:], rrn.NonDigits))
+	if err != nil || cleaned != n {
 		t.Errorf("Clean with NonDigits then ParseDigits gave %s, %v", cleaned.Digits(), err)
 	}
 }
@@ -328,24 +314,24 @@ func TestCreateRejectsWhatPHPAccepts(t *testing.T) {
 		want  error
 	}{
 		{"zero Birth", rrn.Birth{}, 997, k, rrn.ErrInvalidDate},
-		{"unknown kind", rrn.BornOn(2071, time.March, 8), 997, 3, rrn.ErrInvalidKind},
+		{"unknown kind", rrn.BornOn(2093, time.March, 8), 997, 3, rrn.ErrInvalidKind},
 		{"year 1899", rrn.BornOn(1899, time.January, 1), 997, k, rrn.ErrYearOutOfRange},
 		{"year 2100", rrn.BornOn(2100, time.January, 1), 997, k, rrn.ErrYearOutOfRange},
 		{"29 February 2001", rrn.BornOn(2001, time.February, 29), 997, k, rrn.ErrInvalidDate},
-		{"31 April", rrn.BornOn(2071, time.April, 31), 997, k, rrn.ErrInvalidDate},
-		{"day 0", rrn.BornOn(2071, time.March, 0), 997, k, rrn.ErrInvalidDate},
-		{"month 13", rrn.BornOn(2071, 13, 1), 997, k, rrn.ErrInvalidDate},
-		{"month 0", rrn.BornOn(2071, 0, 1), 997, k, rrn.ErrInvalidDate},
-		{"day digits 100", rrn.BornInYear(2091, 100), 997, k, rrn.ErrInvalidDate},
-		{"day digits -1", rrn.BornInYear(2091, -1), 997, k, rrn.ErrInvalidDate},
-		{"sequence 0", rrn.BornOn(2071, time.March, 8), 0, k, rrn.ErrSequenceOutOfRange},
-		{"sequence 999", rrn.BornOn(2071, time.March, 8), 999, k, rrn.ErrSequenceOutOfRange},
-		{"sequence 1000", rrn.BornOn(2071, time.March, 8), 1000, k, rrn.ErrSequenceOutOfRange},
-		{"sequence -1", rrn.BornOn(2071, time.March, 8), -1, k, rrn.ErrSequenceOutOfRange},
+		{"31 April", rrn.BornOn(2093, time.April, 31), 997, k, rrn.ErrInvalidDate},
+		{"day 0", rrn.BornOn(2093, time.March, 0), 997, k, rrn.ErrInvalidDate},
+		{"month 13", rrn.BornOn(2093, 13, 1), 997, k, rrn.ErrInvalidDate},
+		{"month 0", rrn.BornOn(2093, 0, 1), 997, k, rrn.ErrInvalidDate},
+		{"day digits 100", rrn.BornInYear(2093, 100), 997, k, rrn.ErrInvalidDate},
+		{"day digits -1", rrn.BornInYear(2093, -1), 997, k, rrn.ErrInvalidDate},
+		{"sequence 0", rrn.BornOn(2093, time.March, 8), 0, k, rrn.ErrSequenceOutOfRange},
+		{"sequence 999", rrn.BornOn(2093, time.March, 8), 999, k, rrn.ErrSequenceOutOfRange},
+		{"sequence 1000", rrn.BornOn(2093, time.March, 8), 1000, k, rrn.ErrSequenceOutOfRange},
+		{"sequence -1", rrn.BornOn(2093, time.March, 8), -1, k, rrn.ErrSequenceOutOfRange},
 		// The order: kind, year, date, sequence.
 		{"unknown kind and bad year", rrn.BornOn(1899, time.March, 8), 997, 7, rrn.ErrInvalidKind},
 		{"bad year and bad date", rrn.BornOn(1899, time.February, 30), 997, k, rrn.ErrYearOutOfRange},
-		{"bad date and bad sequence", rrn.BornOn(2071, time.February, 30), 0, k, rrn.ErrInvalidDate},
+		{"bad date and bad sequence", rrn.BornOn(2093, time.February, 30), 0, k, rrn.ErrInvalidDate},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			n, err := rrn.Create(tc.birth, tc.seq, tc.kind)
@@ -353,7 +339,7 @@ func TestCreateRejectsWhatPHPAccepts(t *testing.T) {
 				t.Fatalf("Create error = %v, want %v", err, tc.want)
 			}
 			if !n.IsZero() {
-				t.Errorf("an error came with %s", n.Digits())
+				t.Error("an error came with a number")
 			}
 			if _, err := rrn.ComputeCheckDigits(tc.birth, tc.seq, tc.kind); !errors.Is(err, tc.want) {
 				t.Errorf("ComputeCheckDigits error = %v, want %v", err, tc.want)
@@ -389,11 +375,14 @@ func TestBornUnknownIsThe1900Base(t *testing.T) {
 }
 
 // TestEveryCreatedNumberParses: whatever Create accepts is a number
-// ParseDigits accepts, and the birthday reads back.
+// ParseDigits accepts, and the birthday reads back. Only birthdays in the
+// 2090s are tried: a number for a past birthday may be somebody's. The 1900s
+// check digits are covered inside the package, on numbers the register never
+// assigns.
 func TestEveryCreatedNumberParses(t *testing.T) {
 	kinds := []rrn.Kind{rrn.KindRijksregisternummer, rrn.KindBisnummerUnknownGender, rrn.KindBisnummerKnownGender, rrn.KindSelfAssigned}
-	// Complete birthdays, any year and sequence.
-	for year := 1900; year <= 2099; year += 3 {
+	// Complete birthdays, every month and sequences from the bottom to the top.
+	for year := 2090; year <= 2099; year++ {
 		for month := time.January; month <= time.December; month++ {
 			for _, kind := range kinds {
 				for _, seq := range []int{1, 486, 998} {
@@ -431,11 +420,19 @@ func TestEveryCreatedNumberParses(t *testing.T) {
 						t.Fatalf("year %d reads back as %d, %v", year, y, known)
 					}
 					if n.IsKnownBirthday() {
-						t.Fatalf("a number with an unknown month knows its birthday")
+						t.Fatal("a number with an unknown month knows its birthday")
 					}
 				}
 			}
 		}
+	}
+	// 29 February reads back as 29 February in 2096, a leap year.
+	leap, err := rrn.Create(rrn.BornOn(2096, time.February, 29), 998, rrn.KindRijksregisternummer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, known := leap.Birthday(); !known || d.String() != "2096-02-29" {
+		t.Errorf("Birthday = %v, %v; want 2096-02-29", d, known)
 	}
 }
 
@@ -475,25 +472,20 @@ func TestKindConstantsMatchPHP(t *testing.T) {
 	// TYPE_BISNUMMER_KNOWN_GENDER, TYPE_SELF_ASSIGNED, and getType() for a
 	// number of each kind.
 	for _, tc := range []struct {
-		kind   rrn.Kind
-		php    int
-		sample string
+		key  string
+		kind rrn.Kind
+		php  int
 	}{
-		{rrn.KindRijksregisternummer, 1, "rrn-male-2071"},
-		{rrn.KindBisnummerUnknownGender, 2, "bis-unknown-2071"},
-		{rrn.KindBisnummerKnownGender, 4, "bis-known-2071"},
-		{rrn.KindSelfAssigned, 5, "self-assigned-2071"},
+		{keyMale, rrn.KindRijksregisternummer, 1},
+		{keyBisUnknown, rrn.KindBisnummerUnknownGender, 2},
+		{keyBisKnown, rrn.KindBisnummerKnownGender, 4},
+		{keySelf, rrn.KindSelfAssigned, 5},
 	} {
 		if int(tc.kind) != tc.php {
 			t.Errorf("kind %d: PHP's constant is %d", tc.kind, tc.php)
 		}
-		for _, s := range samples {
-			if s.id != tc.sample {
-				continue
-			}
-			if got := s.parsed(t).Kind(); got != tc.kind {
-				t.Errorf("%s: Kind = %d, PHP's getType gives %d", s.id, got, tc.php)
-			}
+		if got := parseNumber(t, pick(t, tc.key).Value).Kind(); got != tc.kind {
+			t.Errorf("%s: Kind = %d, PHP's getType gives %d", tc.key, got, tc.php)
 		}
 	}
 	if (rrn.Kind(3)).String() != "Kind(3)" || rrn.KindSelfAssigned.String() != "self-assigned number" {
@@ -508,13 +500,14 @@ func TestTextAndJSON(t *testing.T) {
 	type order struct {
 		Ref rrn.Number `json:"ref"`
 	}
-	n := samples[0].parsed(t)
+	n := aNumber(t)
+	d, h := n.Digits(), n.HumanFormat()
 	data, err := json.Marshal(order{Ref: n})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(data) != `{"ref":"71.03.08-997.13"}` {
-		t.Fatalf("json.Marshal = %s", data)
+	if string(data) != `{"ref":"`+h+`"}` {
+		t.Errorf("json.Marshal = %s", data)
 	}
 
 	// The zero value is written as an empty string, which reads back as zero.
@@ -531,7 +524,7 @@ func TestTextAndJSON(t *testing.T) {
 	}
 
 	// Both forms decode, with separators or without.
-	for _, raw := range []string{`{"ref":"71.03.08-997.13"}`, `{"ref":"71030899713"}`, `{"ref":"71 03 08-997.13"}`} {
+	for _, raw := range []string{`{"ref":"` + h + `"}`, `{"ref":"` + d + `"}`, `{"ref":"` + spaced(d) + `"}`} {
 		var got order
 		if err := json.Unmarshal([]byte(raw), &got); err != nil {
 			t.Fatalf("json.Unmarshal(%s): %v", raw, err)
@@ -550,7 +543,7 @@ func TestTextAndJSON(t *testing.T) {
 
 	// A failed UnmarshalText leaves the variable as it was.
 	keep := n
-	for _, bad := range [][]byte{[]byte("nope"), []byte("71030899714"), []byte(" 71030899713\n")} {
+	for _, bad := range [][]byte{[]byte("nope"), []byte(wrongCheck(d)), []byte(" " + d + "\n")} {
 		if err := keep.UnmarshalText(bad); err == nil {
 			t.Errorf("UnmarshalText(%q) succeeded", bad)
 		}
@@ -561,8 +554,9 @@ func TestTextAndJSON(t *testing.T) {
 }
 
 func TestSQL(t *testing.T) {
-	n := samples[0].parsed(t)
-	if value, err := n.Value(); err != nil || value != "71030899713" {
+	n := aNumber(t)
+	d, h := n.Digits(), n.HumanFormat()
+	if value, err := n.Value(); err != nil || value != d {
 		t.Errorf("Value() = %#v, %v", value, err)
 	}
 	if value, err := (rrn.Number{}).Value(); err != nil || value != nil {
@@ -570,7 +564,7 @@ func TestSQL(t *testing.T) {
 	}
 
 	var got rrn.Number
-	for _, src := range []any{"71030899713", []byte("71.03.08-997.13"), []byte("71030899713")} {
+	for _, src := range []any{d, []byte(h), []byte(d)} {
 		if err := got.Scan(src); err != nil || got != n {
 			t.Errorf("Scan(%#v) = %s, %v", src, got.Digits(), err)
 		}
@@ -579,7 +573,7 @@ func TestSQL(t *testing.T) {
 		t.Errorf("Scan(nil) = %s, %v, want the zero value", got.Digits(), err)
 	}
 	// An empty column never turns into NULL by a read and a write.
-	for _, src := range []any{"", []byte{}, []byte(nil), "   ", "71030899714", 71030899713, true} {
+	for _, src := range []any{"", []byte{}, []byte(nil), "   ", wrongCheck(d), 12345678901, true} {
 		keep := n
 		if err := keep.Scan(src); err == nil {
 			t.Errorf("Scan(%#v) succeeded", src)
@@ -591,40 +585,42 @@ func TestSQL(t *testing.T) {
 }
 
 func TestMustParse(t *testing.T) {
-	n := rrn.MustParse("71.03.08-997.13")
-	if n.Digits() != "71030899713" {
-		t.Errorf("MustParse gave %s", n.Digits())
+	n := aNumber(t)
+	if got := rrn.MustParse(n.HumanFormat()); got != n {
+		t.Errorf("MustParse gave %s", got.Digits())
 	}
+	bad := wrongCheck(n.Digits())
 	defer func() {
 		r := recover()
 		message, ok := r.(string)
-		if !ok || strings.Contains(message, "71030899714") {
+		if !ok || strings.Contains(message, bad) {
 			t.Errorf("panic value = %v: it must name the error and not the number", r)
 		}
 	}()
-	rrn.MustParse("71030899714")
+	rrn.MustParse(bad)
 }
 
 func TestParsingAllocatesNothing(t *testing.T) {
-	n := samples[0].parsed(t)
+	n := aNumber(t)
+	d, h := n.Digits(), n.HumanFormat()
 	long := make([]byte, 8<<20)
 	for i := range long {
 		long[i] = '7'
 	}
 	longString := string(long)
-	digits, human := []byte("71030899713"), []byte("71.03.08-997.13")
+	digitsBytes, humanBytes := []byte(d), []byte(h)
 	// Scan takes an any, and putting a slice in an interface allocates in the
 	// caller. Box the value once, outside the measured code.
-	var boxed any = human
+	var boxed any = humanBytes
 
 	allocs := testing.AllocsPerRun(100, func() {
-		if _, err := rrn.Parse("71.03.08-997.13"); err != nil {
+		if _, err := rrn.Parse(h); err != nil {
 			t.Fatal(err)
 		}
-		if !rrn.ValidDigits("71030899713") {
+		if !rrn.ValidDigits(d) {
 			t.Fatal("ValidDigits")
 		}
-		if err := n.UnmarshalText(digits); err != nil {
+		if err := n.UnmarshalText(digitsBytes); err != nil {
 			t.Fatal(err)
 		}
 		if err := n.Scan(boxed); err != nil {

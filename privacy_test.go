@@ -10,7 +10,7 @@ import (
 // TestErrorsNeverContainTheInput: no error of the parsers names the text it
 // rejected. A number is personal data, and an error goes into logs.
 func TestErrorsNeverContainTheInput(t *testing.T) {
-	number := samples[0].number
+	number := aNumber(t).Digits()
 	for _, text := range []string{
 		number + "x", number[:10], number + "0",
 		strings.Repeat("x", 11), "abcdefghijk",
