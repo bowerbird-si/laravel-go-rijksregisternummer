@@ -1,39 +1,77 @@
 # laravel-go-rijksregisternummer
 
 <!-- kit:badges -->
-[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-go-rijksregisternummer/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-go-rijksregisternummer/actions/workflows/ci.yml) [![status: pre-release](https://img.shields.io/badge/status-pre--release-orange?style=flat)](#status-and-licence) [![docs](https://img.shields.io/badge/docs-guide-blue?style=flat&logo=readthedocs)](docs/index.md) [![PHP parity: partial](https://img.shields.io/badge/parity-partial%20%C2%B7%200%20fixtures-yellow?style=flat&logo=php)](#php-parity) [![Go 1.27](https://img.shields.io/badge/Go-1.27-blue?style=flat&logo=go)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-go-rijksregisternummer/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-go-rijksregisternummer/actions/workflows/ci.yml) [![status: pre-release](https://img.shields.io/badge/status-pre--release-orange?style=flat)](#status-and-licence) [![docs](https://img.shields.io/badge/docs-guide-blue?style=flat&logo=readthedocs)](docs/index.md) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%20183%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![Go 1.27](https://img.shields.io/badge/Go-1.27-blue?style=flat&logo=go)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
 <!-- /kit:badges -->
 
-Go port of [`setbased/rijksregisternummer`](https://github.com/SetBased/php-rijksregisternummer): validate, format, parse and create Belgian national register numbers (rijksregisternummer, bis numbers) for Go and Laravel for Go. Community package, not affiliated with Laravel.
+Go port of [`setbased/rijksregisternummer`](https://github.com/SetBased/php-rijksregisternummer): validate, format, parse and create Belgian national register numbers (rijksregisternummers, bisnummers and self-assigned numbers) for Go and Laravel for Go. Community package, not affiliated with Laravel. A number such as `83.09.17-997.08` has 11 digits: the birth date, a sequence number and two check digits. The `rrn` package parses, checks, formats and creates numbers with the standard library only; `rrnrule` adds validation rules for Laravel for Go. The tests compare the output with fixtures that the PHP package generates.
 
-It aims to produce the same output as the PHP package on Laravel for Go, and is tested against fixtures
-that PHP itself generates.
-
-**Status:** in development, not released yet.
+**Status:** pre-release. Install from the main branch.
 
 ## Quick start
 
 ```sh
-go get github.com/bowerbird-si/laravel-go-rijksregisternummer
+go get github.com/bowerbird-si/laravel-go-rijksregisternummer@main
 ```
 
 ```go
-package rijksregisternummer_test
+package rrn_test
 
 import (
 	"fmt"
+	"log"
 
 	"github.com/bowerbird-si/laravel-go-rijksregisternummer"
 )
 
+// The numbers in the examples are made up: a complete birth date and sequence
+// 997 or 998, which the register never reached for a single day.
+
 // The quick start: the README shows this example, and CI runs it.
 func Example() {
-	fmt.Println(rijksregisternummer.Version != "")
-	// Output: true
+	n, err := rrn.Parse("83.09.17-997.08")
+	if err != nil {
+		log.Fatal(err)
+	}
+	birthday, _ := n.Birthday()
+	fmt.Println(n.HumanFormat(), birthday, n.Gender())
+	// Output:
+	// 83.09.17-997.08 1983-09-17 M
 }
 ```
 
-The same code is in [`example_test.go`](example_test.go); CI compiles it, and runs it when it has an `// Output:` line.
+The same code is in [`example_test.go`](example_test.go); CI compiles and runs it. The package name is
+`rrn`. Every number in this README and in the guide is made up and cannot be anybody's.
+
+A register number is personal data, so `fmt` never prints one: `String` returns `xx.xx.xx-xxx.xx`.
+Ask for the number with `HumanFormat` or `Digits` when the application means to use it:
+
+```go
+n := rrn.MustParse("83091799708")
+fmt.Println(n)               // xx.xx.xx-xxx.xx
+fmt.Println(n.HumanFormat()) // 83.09.17-997.08
+fmt.Println(n.Digits())      // 83091799708
+```
+
+To create a number, and to learn why one was rejected:
+
+```go
+n, err := rrn.Create(rrn.BornOn(2004, time.June, 30), 998, rrn.KindRijksregisternummer) // 04.06.30-998.03
+_, err = rrn.ParseDigits("83091799709") // rrn.ErrInvalidChecksum
+```
+
+In a Laravel for Go app, check a submitted field with a rule:
+
+```go
+func (f *RegistrationForm) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.NationalNumber, rule.Required, rrnrule.Any()),
+	)
+}
+```
+
+See [Validation in Laravel for Go](docs/validation.md) for the two rules, the field types they accept and
+how to keep the number out of the session.
 
 ## PHP parity
 
@@ -42,46 +80,89 @@ Follows [setbased/rijksregisternummer](https://github.com/SetBased/php-rijksregi
 
 | Parity level | Abilities | Covered | Diverged | Planned | PHP fixtures | Last verified |
 | --- | --- | --- | --- | --- | --- | --- |
-| partial | 1 | 0 | 0 | 1 | 0 | 2026-12-05 |
-
-Fixtures are generated by PHP itself: PHP 8.4, setbased/rijksregisternummer 1.6.1.
+| full | 44 | 37 | 7 | 0 | 183 | 2026-12-05 |
 
 Every ability is listed in [`parity.toml`](parity.toml), with the tests that cover it or the reason it differs.
 <!-- /kit:parity -->
 
 ## Differences from PHP
 
-None yet. Every deliberate difference is listed here, with its reason.
+Each difference is a `diverged` row in [`parity.toml`](parity.toml). The conformance tests run every
+case PHP answered, and a case where Go answers differently fails unless it is a listed difference. The
+reasons are in
+[`design/decisions/0001-stricter-than-php.md`](design/decisions/0001-stricter-than-php.md) and
+[`design/decisions/0002-value-type-and-privacy.md`](design/decisions/0002-value-type-and-privacy.md).
+
+- **Cleaning takes a mode, not a pattern.** PHP's `clean()` and the `Rijksregisternummer` constructor
+  take any PCRE pattern as `$formattingCharacters`. Go's `Clean` takes a typed `CleanMode`:
+  `rrn.Separators` (dots, dashes and spaces, PHP's default `'/[\.\-\ ]/'`) or `rrn.NonDigits` (PHP's
+  `'/\D/'`). `Parse` cleans with `Separators`; for the other mode, call
+  `rrn.ParseDigits(rrn.Clean(s, rrn.NonDigits))`. So Go cannot remove digits, and has no pattern that
+  fails to compile, where PHP's `clean()` returns an empty string. PHP also takes `null`, which a Go
+  `string` cannot hold.
+- **An impossible month is `false`, not an exception.** For a number whose check digits match but whose
+  month digits are outside 00-12, 20-32, 40-52 and 60-72, such as `83131700162`, PHP's `isValid()`
+  throws `FallenException`. Go's `ValidDigits` returns `false`, and `ParseDigits` returns
+  `rrn.ErrInvalidMonth`.
+- **No trailing newline.** PHP's regular expression ends in `$`, which accepts one trailing newline:
+  `isValid("83091799708\n")` is `true`, `format()` drops the newline and formats the number, and the
+  constructor keeps it in `machineFormat()`. Go wants exactly 11 digits everywhere: `ValidDigits`
+  returns `false`, `Format` returns the text unchanged, and `ParseDigits` and `Parse` return
+  `rrn.ErrInvalidLength`.
+- **`Create` checks its input.** PHP's `create()` and `computeCheckDigits()` make a number of whatever
+  they are given: an impossible date such as 30 February, a sequence of 0, 999 or more or below 0, a
+  year that reads back as another century (1899 becomes 1999, 2100 becomes 2000), or text that is not
+  a date. For an unknown type they throw `FallenException`. The object's `Rijksregisternummer::create()`
+  throws `UnexpectedValueException` for a number `isValid()` rejects, and returns the others. Go's
+  `Create` and `ComputeCheckDigits` return
+  `rrn.ErrInvalidDate`, `rrn.ErrSequenceOutOfRange`, `rrn.ErrYearOutOfRange` or `rrn.ErrInvalidKind`
+  instead, and every number `Create` returns passes `Parse`.
+- **`String` never gives the number.** PHP's `__toString()` returns `83.09.17-997.08`. Go's `String`
+  and `GoString` return `xx.xx.xx-xxx.xx`, so `fmt` and a logger cannot write a number by accident.
+  `HumanFormat` returns what PHP's `__toString()` and `humanFormat()` return.
 
 ## Installation and configuration
 
-See the [guide](docs/index.md).
+```sh
+go get github.com/bowerbird-si/laravel-go-rijksregisternummer@main
+```
+
+There is nothing to configure. Import `github.com/bowerbird-si/laravel-go-rijksregisternummer` for the
+`rrn` package, which uses the standard library only, and
+`github.com/bowerbird-si/laravel-go-rijksregisternummer/rrnrule` for the validation rules. The
+[guide](docs/index.md) covers [getting started](docs/getting-started.md),
+[validation](docs/validation.md) and [migrating from PHP](docs/migrating-from-php.md).
 
 ## Compatibility
 
 <!-- kit:compatibility -->
 | Module | Framework | Go |
 | --- | --- | --- |
-| `github.com/bowerbird-si/laravel-go-rijksregisternummer` | none | 1.27 |
+| `github.com/bowerbird-si/laravel-go-rijksregisternummer` | `go.laravel.com` v0.2.0 | 1.27 |
 <!-- /kit:compatibility -->
 
+The `rrn` package needs Go 1.27 or later and nothing else. Only `rrnrule` uses the framework.
+
 <!-- kit:counts -->
-15 tests · 0 PHP fixtures (counted by `kit readme`)
+45 tests · 183 PHP fixtures (counted by `kit readme`)
 <!-- /kit:counts -->
 
 ## Contributing
 
-Issues and pull requests are welcome, of any size: bug reports, failing test cases, docs fixes, new
+Issues and pull requests of every size are welcome: bug reports, failing test cases, docs fixes and new
 features. Contributions written with AI coding agents are welcome too; please say what you checked. Run
 `scripts/kit ci` before opening a pull request, and see [CONTRIBUTING.md](CONTRIBUTING.md). If you aren't
-sure, open an issue first.
+sure, open an issue first. Please use only made-up numbers in issues and tests, never a real person's.
 
 ## Credits
 
-Based on [setbased/rijksregisternummer](https://github.com/SetBased/php-rijksregisternummer). Its licence notice is in [NOTICE](NOTICE).
+Based on [setbased/rijksregisternummer](https://github.com/SetBased/php-rijksregisternummer) (MIT). Its
+licence notice is in [NOTICE](NOTICE).
 
 ## Status and licence
 
-Maintenance status: active. MIT licensed, see [LICENSE](LICENSE).
+Pre-release: install it from the main branch with
+`go get github.com/bowerbird-si/laravel-go-rijksregisternummer@main`. Maintenance status is active. MIT
+licence, see [LICENSE](LICENSE).
 
 Community package, not affiliated with Laravel.

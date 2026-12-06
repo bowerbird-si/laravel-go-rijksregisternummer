@@ -1,0 +1,191 @@
+# Validation in Laravel for Go
+
+The rrnrule package checks a submitted Belgian national register number with a Laravel for Go validation rule.
+
+```go
+import (
+	"github.com/bowerbird-si/laravel-go-rijksregisternummer/rrnrule"
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
+)
+
+type RegistrationForm struct {
+	Name           string `json:"name"`
+	NationalNumber string `json:"national_number"`
+}
+
+func (f *RegistrationForm) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Name, rule.Required),
+		rule.Field(&f.NationalNumber, rule.Required, rrnrule.Digits()),
+	)
+}
+```
+
+Every number on this page is made up and cannot be anybody's.
+
+## A number is personal data
+
+When a browser form fails validation, Laravel flashes the submitted fields to the session, so the form
+can show them again. Leave the number out with `DontFlash` in the application's options:
+
+```go
+app, err := laravel.New(laravel.Options{
+	// A number is personal data: don't flash it back into the form.
+	Errors: web.Errors{DontFlash: []string{"national_number"}},
+	// …
+})
+```
+
+The other fields are still flashed; the person types the number again. The rules' messages name the
+field, never the number, and the `Message` texts you write should do the same.
+
+## Walkthrough
+
+Validate the request in a handler as usual, then parse the field:
+
+```go
+route.Post("/registrations", func(r *web.Request) *web.Response {
+	form, err := r.Validate[RegistrationForm]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	// The rule has passed, so ParseDigits cannot fail here.
+	n, _ := rrn.ParseDigits(form.NationalNumber)
+	year, _ := n.BirthYear()
+	return web.Text(fmt.Sprint(year))
+})
+```
+
+A JSON client that sends `{"name":"Jane","national_number":"83091799708"}` gets `1983`. One that sends
+a wrong check digit, `"83091799709"`, gets a 422. Its JSON has the message and, under `errors`, each
+field's messages (the order of the two keys is not fixed):
+
+```json
+{"message":"The national number field must be an 11-digit Belgian national register number.","errors":{"national_number":["The national number field must be an 11-digit Belgian national register number."]}}
+```
+
+`ExampleRoute` in `rrnrule/example_test.go` sends both numbers to a route like this one, and runs in
+the package's tests.
+
+The rules need `go.laravel.com` v0.2.0. The `rrn` package itself does not import the framework.
+
+## The two rules
+
+| Rule | Accepts | Default message |
+| --- | --- | --- |
+| `rrnrule.Any()` | What `rrn.Parse` accepts: the 11 digits after removing dots, dashes and spaces, so `83.09.17-997.08`, `83 09 17 997 08` and `83091799708` | The :attribute field must be a valid Belgian national register number. |
+| `rrnrule.Digits()` | Exactly 11 ASCII digits, like `rrn.ParseDigits` and PHP's `isValid()` | The :attribute field must be an 11-digit Belgian national register number. |
+
+Each constructor returns an `rrnrule.Rule`, which implements `validation.Rule`. The zero
+`rrnrule.Rule` behaves like `Any`. Both rules check the check digits, the month, the date and the
+sequence number. A failure's rule name is `rrn`.
+
+Laravel's `TrimStrings` middleware trims the outer whitespace of a submitted string before the rules
+run, so through a request `Digits` also accepts `" 83091799708 "`. When you validate a struct in code
+with `validation.Validate`, nothing is trimmed first: `Any` still accepts outer spaces, because
+`rrn.Parse` removes them, and `Digits` rejects them.
+
+## Messages
+
+`Message` replaces a rule's message. `:attribute` still expands to the field's name, or its label when
+it has one:
+
+```go
+rule.Field(&f.NationalNumber, rrnrule.Any().Message("Enter a valid :attribute.")).Label("national register number")
+// Enter a valid national register number.
+```
+
+The framework's `rule.Message` works too, and takes precedence over `Message`:
+
+```go
+rule.Field(&f.NationalNumber, rule.Message(rrnrule.Any(), "Check the :attribute."))
+```
+
+## Optional fields
+
+Like most of the framework's own rules, an `rrnrule.Rule` is not implicit: it skips a field that is
+missing, null or bound blank. Add `rule.Required` when the field must be sent. In a request body
+(JSON or form data), an omitted `validation.Sometimes` field skips every rule, `rule.Required`
+included. For an optional field, bind a `*string` or a `validation.Sometimes[string]`:
+
+```go
+type ContactForm struct {
+	NationalNumber *string `json:"national_number"`
+}
+
+func (f *ContactForm) Rules() validation.Rules {
+	return validation.For(f, rule.Field(&f.NationalNumber, rrnrule.Any()))
+}
+```
+
+A filter bound with `QueryInto` is different in two ways:
+
+- The rule checks a default that is not blank. A `*string` that starts at a number passes `Any`; one
+  that starts at other text gives a 400.
+- When a submitted value fails, Laravel drops that query parameter and validates again with the
+  default, and the other parameters stay. With `?national_number=not-a-number&page=3`,
+  `NationalNumber` is `nil` and `Page` is 3.
+
+An omitted `validation.Sometimes` field skips every rule there too.
+
+## Field types
+
+Bind the field as a `string`, a `*string`, a `validation.Sometimes[string]` or a named string type
+without `UnmarshalText`.
+
+Send the number as a JSON string. A JSON number is not a string: `83091799708` sent as a number fails
+in the binder, before any rule runs, with "The national number field must be a string." A number with a
+leading zero, as for a person born in 2004, is not valid JSON, and the request gets a 400. A field
+typed `any` holds whatever the JSON had, and the rules fail anything that is not a string.
+
+The binder gives the digits of a JSON number, as text, to any type with `UnmarshalText`. (It reads
+`time.Time` and dates itself.) So a rule cannot tell what the request sent for a field typed
+`rrn.Number` or for a named string type with its own `UnmarshalText`: every rule fails both when it
+runs. A `json.Number` field is filled from a string only, so a number fails in the binder first, with
+"The national number field must be a string."; the rules fail the field too.
+
+- In a form, bind the number as a `string`. After validation, `rrn.Parse` (after `Any`) or
+  `rrn.ParseDigits` (after `Digits`) turns it into an `rrn.Number`.
+- These rules are not implicit: Laravel skips them for a value that binds as blank. A type whose
+  `UnmarshalText` reads a number into empty text leaves an empty field, never a number, and
+  `rule.Required` rejects it. Don't use a type with `UnmarshalText` for a number in a form.
+- A rule judges the value it is given, not where that value came from. `Any` accepts a typed field
+  only when the request carries no input at all. So don't use a field typed `rrn.Number` in a filter
+  bound with `QueryInto`: as soon as the query has a parameter, `Any` fails the typed default, Laravel
+  drops every parameter, and the handler gets the starting values with a 200
+  (`?national_number=83091799708&page=4` gives the default number and page 1). Bind the number as a
+  `*string`. An omitted `validation.Sometimes[rrn.Number]` field skips every rule, so the other
+  parameters stay; a submitted number is then rejected, and the default stays. `Digits` rejects a
+  typed field whenever the rule runs: it cannot know in which form the number was written.
+- Without a request, `validation.Validate` on a struct you filled in yourself: `Any` accepts a typed
+  field that holds a number, and rejects the zero `rrn.Number`, which `rule.Required` alone passes
+  ([laravel/go-framework#461](https://github.com/laravel/go-framework/issues/461)).
+
+A rule judges the field's own value only. Other input, such as a key named `item.national_number` next
+to a nested `item` object, does not change its answer, and map keys with a dot in them work.
+
+## Coming from PHP
+
+PHP's setbased/rijksregisternummer has no Laravel validation rule. In a Laravel app you wrap it in a
+closure rule or a custom `Rule` class, for example:
+
+```php
+'national_number' => ['required', function ($attribute, $value, $fail) {
+    if (!RijksregisternummerHelper::isValid($value)) {
+        $fail("The {$attribute} must be a valid national register number.");
+    }
+}],
+```
+
+In Laravel for Go:
+
+| PHP | Go |
+| --- | --- |
+| `isValid($value)` in a rule | `rrnrule.Digits()` |
+| `new Rijksregisternummer($value)` in a rule, catching `UnexpectedValueException` | `rrnrule.Any()` |
+| `isValid(RijksregisternummerHelper::clean($value, '/\D/'))` | No rule: clean the text yourself, then check it with `rrn.ValidDigits(rrn.Clean(s, rrn.NonDigits))` |
+| `$exceptions->dontFlash(['national_number'])` in `bootstrap/app.php` | `web.Errors{DontFlash: []string{"national_number"}}` in `laravel.Options` |
+
+A month outside the four kinds makes PHP's `isValid()` throw `FallenException`; both Go rules reject the
+field with their message instead.

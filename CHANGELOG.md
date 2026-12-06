@@ -8,4 +8,20 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ### Added
 
+- `rrn.Number`, a valid Belgian national register number (rijksregisternummer, bisnummer or
+  self-assigned number), built with `Parse`, `ParseDigits` and `MustParse`, or with `Create` from an
+  `rrn.Birth` (`BornOn`, `BornInYear`, `BornUnknown`), a sequence number and an `rrn.Kind`.
+- `Valid`, `ValidDigits`, `Clean` with `rrn.Separators` and `rrn.NonDigits`, `Format` and
+  `ComputeCheckDigits`.
+- The getters of PHP's object: `Birthday`, `BirthYear`, `BirthMonth`, `BirthDayOfMonth`,
+  `CheckDigits`, `SequenceNumber`, `Gender`, `Kind`, `IsBis`, `IsRijksregisternummer`,
+  `IsSelfAssigned` and `IsKnownBirthday`, with `HumanFormat` and `Digits` for the number itself.
+- Sentinel errors that say why a number was rejected: `ErrInvalidLength`, `ErrInvalidCharacters`,
+  `ErrInvalidChecksum`, `ErrInvalidMonth`, `ErrInvalidDate`, `ErrSequenceOutOfRange`,
+  `ErrYearOutOfRange` and `ErrInvalidKind`. None contains the input.
+- `String` and `GoString` print `xx.xx.xx-xxx.xx`, so `fmt` never prints a number.
+- JSON and text encoding in the `yy.mm.dd-nnn.cc` form, and `database/sql` storage as 11 digits.
+- The PHP parity fixtures, shared with `laravel-rust-rijksregisternummer`.
+- `rrnrule`, validation rules for Laravel for Go: `Any` and `Digits`, each with a `Message` method.
+- The guide in `docs/` and design decisions in `design/decisions/`.
 - The package scaffold.
