@@ -21,13 +21,13 @@ come.
 
 A number is 11 ASCII digits, written `yy.mm.dd-nnn.cc`:
 
-| Digits | Meaning | In `83.09.17-997.08` |
+| Digits | Meaning | In `93.09.17-003.77` |
 | --- | --- | --- |
-| 1-2 | The last two digits of the birth year | `83` |
+| 1-2 | The last two digits of the birth year | `93` |
 | 3-4 | The birth month, plus an offset that tells the kind of number | `09` |
 | 5-6 | The day of birth | `17` |
-| 7-9 | The sequence number, 1 to 998: odd for a man, even for a woman | `997` |
-| 10-11 | The check digits | `08` |
+| 7-9 | The sequence number, 1 to 998: odd for a man, even for a woman | `003` |
+| 10-11 | The check digits | `77` |
 
 The month digits tell the kind of number:
 
@@ -60,11 +60,11 @@ return zero values and `false`. Values compare with `==`.
 A register number identifies a person. The package keeps it out of logs unless you ask for it:
 
 ```go
-n := rrn.MustParse("83091799708")
+n := rrn.MustParse("93091700377")
 fmt.Println(n)               // xx.xx.xx-xxx.xx
 fmt.Printf("%#v\n", n)       // xx.xx.xx-xxx.xx
-fmt.Println(n.HumanFormat()) // 83.09.17-997.08
-fmt.Println(n.Digits())      // 83091799708
+fmt.Println(n.HumanFormat()) // 93.09.17-003.77
+fmt.Println(n.Digits())      // 93091700377
 ```
 
 - `String`, `GoString`, `Format` and `LogValue` return `xx.xx.xx-xxx.xx`, and an empty string for the
@@ -88,9 +88,9 @@ that holds a `Number` is marshaled as that value is marshaled: JSON of an enclos
 | `ParseDigits` | Exactly 11 ASCII digits, nothing around them |
 
 ```go
-a, err := rrn.Parse("83.09.17-997.08")   // the human format
-b, err := rrn.Parse("83 09 17 997 08")   // spaces
-c, err := rrn.ParseDigits("83091799708") // the digits only
+a, err := rrn.Parse("93.09.17-003.77")   // the human format
+b, err := rrn.Parse("93 09 17 003 77")   // spaces
+c, err := rrn.ParseDigits("93091700377") // the digits only
 ```
 
 All three give the same number. `Parse` removes the same characters as PHP's default, so a tab, a
@@ -115,7 +115,7 @@ switch {
 case errors.Is(err, rrn.ErrInvalidLength), errors.Is(err, rrn.ErrInvalidCharacters):
 	// Not shaped like a number.
 case errors.Is(err, rrn.ErrInvalidChecksum):
-	// A typing error, most likely: "83091799709" ends here.
+	// A typing error, most likely: "93091700378" ends here.
 case err != nil:
 	// Shaped like a number, but no number is like it.
 default:
@@ -129,33 +129,33 @@ Every error comes with the zero value.
 code, and in tests:
 
 ```go
-var example = rrn.MustParse("83.09.17-997.08")
+var example = rrn.MustParse("93.09.17-003.77")
 ```
 
 ## Read the parts
 
-| Method | Returns | For `83.09.17-997.08` |
+| Method | Returns | For `93.09.17-003.77` |
 | --- | --- | --- |
-| `Birthday` | An `rrn.Date` and `true`, or `false` when the month is unknown | `1983-09-17`, `true` |
-| `BirthYear` | The year and `true`, or `false` when the year is unknown | `1983`, `true` |
+| `Birthday` | An `rrn.Date` and `true`, or `false` when the month is unknown | `2093-09-17`, `true` |
+| `BirthYear` | The year and `true`, or `false` when the year is unknown | `2093`, `true` |
 | `BirthMonth` | A `time.Month` and `true`, or `false` when the month is unknown | `September`, `true` |
 | `BirthDayOfMonth` | The day and `true`, or `false` when the month is unknown | `17`, `true` |
-| `SequenceNumber` | 1 to 998 | `997` |
-| `CheckDigits` | 1 to 97 | `8` |
+| `SequenceNumber` | 1 to 998 | `3` |
+| `CheckDigits` | 1 to 97 | `77` |
 | `Gender` | `rrn.GenderMale`, `rrn.GenderFemale` or `rrn.GenderUnknown` | `M` |
 | `Kind` | One of the four kinds | `rijksregisternummer` |
 | `IsRijksregisternummer`, `IsBis`, `IsSelfAssigned` | The kind, as a `bool` | `true`, `false`, `false` |
 | `IsKnownBirthday` | Whether the month of birth is known | `true` |
 
 `rrn.Date` prints as `YYYY-MM-DD`. `Gender` prints as `M`, `F` or an empty string, and `Kind` by its
-name. A bisnummer with unknown gender, such as `83.29.17-998.50`, has `rrn.GenderUnknown`; every other
+name. A bisnummer with unknown gender, such as `93.29.17-002.24`, has `rrn.GenderUnknown`; every other
 kind has the gender of its sequence number.
 
 When the month is unknown, only the year is known. The year is unknown too when its digits are 00:
 then `BirthYear` gives `false`.
 
 ```go
-n := rrn.MustParse("96.00.99-998.17")
+n := rrn.MustParse("96.00.99-002.43")
 year, ok := n.BirthYear()   // 2096, true
 _, known := n.Birthday()    // false
 fmt.Println(n.IsKnownBirthday()) // false
@@ -166,8 +166,8 @@ fmt.Println(n.IsKnownBirthday()) // false
 `Create` takes a birthday, a sequence number from 1 to 998 and a kind:
 
 ```go
-n, err := rrn.Create(rrn.BornOn(1983, time.September, 17), 998, rrn.KindBisnummerUnknownGender)
-fmt.Println(n.HumanFormat()) // 83.29.17-998.50
+n, err := rrn.Create(rrn.BornOn(2093, time.September, 17), 2, rrn.KindBisnummerUnknownGender)
+fmt.Println(n.HumanFormat()) // 93.29.17-002.24
 ```
 
 Make the birthday with one of three functions:
@@ -178,9 +178,12 @@ Make the birthday with one of three functions:
 | `rrn.BornInYear(year, dayDigits)` | A known year, an unknown month; `dayDigits` 0 to 99 fill the day digits | `'YYYY-00-DD'` |
 | `rrn.BornUnknown(dayDigits)` | An unknown year and month, the same as `BornInYear(1900, dayDigits)` | `'0000-00-DD'` |
 
+The register assigns numbers with an unknown birth date too, so a made-up one can be somebody's:
+use `BornUnknown` for a birthday the register gave, never to make a number up.
+
 ```go
-n, err := rrn.Create(rrn.BornInYear(2096, 99), 998, rrn.KindRijksregisternummer)
-fmt.Println(n.HumanFormat()) // 96.00.99-998.17
+n, err := rrn.Create(rrn.BornInYear(2096, 99), 2, rrn.KindRijksregisternummer)
+fmt.Println(n.HumanFormat()) // 96.00.99-002.43
 ```
 
 For the years 1900 and 2000 with an unknown month, the year digits are 00, and the year reads back as
@@ -206,8 +209,8 @@ returns them as two characters; `fmt.Sprintf("%02d", check)` writes them that wa
 spaces, PHP's default; `rrn.NonDigits` removes every byte that is not an ASCII digit:
 
 ```go
-rrn.Clean("83.09.17-997.08", rrn.Separators) // 83091799708
-rrn.Clean("8309/1799708", rrn.NonDigits)     // 83091799708
+rrn.Clean("93.09.17-003.77", rrn.Separators) // 93091700377
+rrn.Clean("9309/1700377", rrn.NonDigits)     // 93091700377
 ```
 
 To parse after another cleaning than `Parse`'s, pass the cleaned text to `ParseDigits`:
@@ -217,7 +220,7 @@ n, err := rrn.ParseDigits(rrn.Clean(input, rrn.NonDigits))
 ```
 
 `Format` writes 11 ASCII digits as `yy.mm.dd-nnn.cc` and returns any other text unchanged. Like PHP's
-`format()`, it does not check the check digits: `Format("83091799709")` is `83.09.17-997.09`.
+`format()`, it does not check the check digits: `Format("93091700378")` is `93.09.17-003.78`.
 
 ## JSON and text
 
@@ -231,7 +234,7 @@ type Person struct {
 ```
 
 ```json
-{"number":"83.09.17-997.08"}
+{"number":"93.09.17-003.77"}
 ```
 
 - `MarshalText` writes the human format; the zero value writes an empty string. JSON and form data

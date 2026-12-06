@@ -76,7 +76,12 @@ func TestGettingStartedSnippets(t *testing.T) {
 	}
 	var fromInput string
 	parsed, err = rrn.ParseDigits(rrn.Clean(fromInput, rrn.NonDigits))
-	rrn.Format(n.Digits())
+	if !errors.Is(err, rrn.ErrInvalidLength) || !parsed.IsZero() {
+		t.Fatal("Clean of an empty text, then ParseDigits, did not give ErrInvalidLength and the zero value")
+	}
+	if got := rrn.Format(n.Digits()); got != n.HumanFormat() {
+		t.Fatal("Format of the digits is not the human format")
+	}
 
 	// JSON and text.
 	type Person struct {

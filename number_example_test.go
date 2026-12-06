@@ -9,42 +9,42 @@ import (
 )
 
 func ExampleCreate() {
-	// A number for a man born on 8 March 2071: nobody holds it.
-	n, err := rrn.Create(rrn.BornOn(2071, 3, 8), 997, rrn.KindRijksregisternummer)
+	// A number for a man born on 17 September 2093: nobody holds it.
+	n, err := rrn.Create(rrn.BornOn(2093, 9, 17), 3, rrn.KindRijksregisternummer)
 	if err != nil {
 		log.Fatal(err)
 	}
 	fmt.Println(n.HumanFormat(), n.Digits())
 
 	// The register's checks, which PHP's create leaves to the caller.
-	_, err = rrn.Create(rrn.BornOn(2001, 2, 29), 997, rrn.KindRijksregisternummer)
-	fmt.Println("29 February 2001:", err)
-	_, err = rrn.Create(rrn.BornOn(2071, 3, 8), 999, rrn.KindRijksregisternummer)
+	_, err = rrn.Create(rrn.BornOn(2093, 2, 29), 997, rrn.KindRijksregisternummer)
+	fmt.Println("29 February 2093:", err)
+	_, err = rrn.Create(rrn.BornOn(2093, 9, 17), 999, rrn.KindRijksregisternummer)
 	fmt.Println("sequence 999:", err)
 	// Output:
-	// 71.03.08-997.13 71030899713
-	// 29 February 2001: rrn: impossible birth date
+	// 93.09.17-003.77 93091700377
+	// 29 February 2093: rrn: impossible birth date
 	// sequence 999: rrn: sequence number outside 1-998
 }
 
 func ExampleParseDigits() {
 	// PHP's isValid: the text must be exactly 11 digits.
-	n, err := rrn.ParseDigits("83091799708")
+	n, err := rrn.ParseDigits("93091700377")
 	if err != nil {
 		log.Fatal(err)
 	}
 	fmt.Println(n.Kind(), n.SequenceNumber(), n.CheckDigits())
 
 	// A wrong check digit, and why.
-	_, err = rrn.ParseDigits("83091799709")
+	_, err = rrn.ParseDigits("93091700378")
 	fmt.Println(err)
 	// Output:
-	// rijksregisternummer 997 8
+	// rijksregisternummer 3 77
 	// rrn: check digits do not match
 }
 
 func ExampleNumber_String() {
-	n, err := rrn.Parse("83.09.17-997.08")
+	n, err := rrn.Parse("93.09.17-003.77")
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -56,38 +56,35 @@ func ExampleNumber_String() {
 	// Output:
 	// xx.xx.xx-xxx.xx
 	// xx.xx.xx-xxx.xx xx.xx.xx-xxx.xx xx.xx.xx-xxx.xx
-	// 83.09.17-997.08
+	// 93.09.17-003.77
 }
 
 func ExampleNumber_Birthday() {
-	known, _ := rrn.Parse("83.09.17-997.08")
+	known, _ := rrn.Parse("93.09.17-003.77")
 	birthday, ok := known.Birthday()
 	fmt.Println(birthday, ok)
 
 	// A number with an unknown month has no birthday, but a year. The day
 	// digits can be anything then.
-	unknown, err := rrn.Create(rrn.BornInYear(2093, 37), 998, rrn.KindRijksregisternummer)
-	if err != nil {
-		log.Fatal(err)
-	}
+	unknown, _ := rrn.Parse("96.00.99-002.43")
 	year, _ := unknown.BirthYear()
 	_, birthday2 := unknown.Birthday()
 	fmt.Println(year, unknown.IsKnownBirthday(), birthday2)
 	// Output:
-	// 1983-09-17 true
-	// 2093 false false
+	// 2093-09-17 true
+	// 2096 false false
 }
 
 func ExampleNumber_MarshalText() {
 	type person struct {
 		Number rrn.Number `json:"number"`
 	}
-	n, _ := rrn.Parse("83.09.17-997.08")
+	n, _ := rrn.Parse("93.09.17-003.77")
 	data, err := json.Marshal(person{Number: n})
 	if err != nil {
 		log.Fatal(err)
 	}
 	fmt.Println(string(data))
 	// Output:
-	// {"number":"83.09.17-997.08"}
+	// {"number":"93.09.17-003.77"}
 }

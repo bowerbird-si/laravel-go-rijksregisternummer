@@ -12,8 +12,8 @@ url = "https://github.com/SetBased/php-rijksregisternummer"
 # The fixtures come from their owner, another port of the same package. `scripts/kit parity sync`
 # copies them into `path` and copies the owner's count here; the owner's ability ids are shared.
 [fixtures]
-count = 183
-source = "github.com/bowerbird-si/laravel-rust-rijksregisternummer@7f0511f8f28d0bb5078cc13dc1a3fb151fe7b1a3:conformance/fixtures"
+count = 185
+source = "github.com/bowerbird-si/laravel-rust-rijksregisternummer@440ec4bed22df89e242a4995b99ad08fc02c9a18:conformance/fixtures"
 path = "testdata/conformance"
 
 [parity]
@@ -64,7 +64,7 @@ core = true
 tests = [
   "conformance_test.go::TestConformanceValidate",
   "rrn_test.go::TestParseDigitsReportsWhy",
-  "testdata/conformance/validate.json#validate-valid-rrn-male-1983",
+  "testdata/conformance/validate.json#validate-valid-rrn-main",
   "testdata/conformance/validate.json#validate-wrong-check",
   "testdata/conformance/validate.json#validate-invalid-date-feb-30",
   "testdata/conformance/validate.json#validate-sequence-999",
@@ -107,7 +107,7 @@ core = false
 tests = [
   "conformance_test.go::TestConformanceCreate",
   "rrn_test.go::TestCreateMatchesPHP",
-  "testdata/conformance/create.json#create-rrn-male-1983",
+  "testdata/conformance/create.json#create-rrn-main",
   "testdata/conformance/create.json#create-year-known-only",
 ]
 
@@ -120,7 +120,7 @@ tests = [
   "conformance_test.go::TestConformanceCreate",
   "rrn_test.go::TestCreateMatchesPHP",
   "rrn_test.go::TestEveryCreatedNumberParses",
-  "testdata/conformance/create.json#create-rrn-female-1990",
+  "testdata/conformance/create.json#create-rrn-woman-november",
   "testdata/conformance/create.json#create-bis-known-gender",
   "testdata/conformance/create.json#create-year-known-day-99",
 ]
@@ -130,13 +130,15 @@ id = "rrn.helper.create.invalid_input"
 upstream = "RijksregisternummerHelper::create() and computeCheckDigits() with an impossible date, a sequence outside 1-998, a year outside 1900-2099 or an unknown type"
 status = "diverged"
 core = false
-reason = "Create and ComputeCheckDigits return typed errors where PHP makes a number of whatever they are given: a number isValid rejects (an impossible date, a sequence of 0, 999 or more, a negative one), a number that reads back as another century (1899 as 1999, 2100 as 2000), a number for an unknown birthday ('not-a-date'), or a FallenException. Go rejects inputs that PHP accepts, rejects or throws on."
+reason = "Create and ComputeCheckDigits return typed errors where PHP makes a number of whatever they are given: a number isValid rejects (an impossible date, a sequence of 0, 999 or more, a negative one), a number for a year outside 1900 to 2099 (PHP reads the third and fourth character of the year: 1899 and 2199 give a number whose year digits are 99), a number for an unknown birthday ('not-a-date'), or a FallenException. Go rejects inputs that PHP accepts, rejects or throws on."
 tests = [
   "conformance_test.go::TestConformanceCreate",
   "rrn_test.go::TestCreateRejectsWhatPHPAccepts",
   "testdata/conformance/create.json#create-invalid-date-feb-30",
   "testdata/conformance/create.json#create-sequence-zero",
-  "testdata/conformance/create.json#create-year-1899",
+  "testdata/conformance/create.json#create-year-below-1900",
+  "testdata/conformance/create.json#create-year-2199",
+  "testdata/conformance/create.json#create-unknown-year-1900-sequence-999",
   "testdata/conformance/create.json#create-unknown-year-sequence-999",
   "testdata/conformance/create.json#create-type-three",
 ]
@@ -149,7 +151,7 @@ core = true
 tests = [
   "conformance_test.go::TestConformanceInspect",
   "rrn_test.go::TestGettersMatchPHP",
-  "testdata/conformance/inspect.json#inspect-rrn-male-1983",
+  "testdata/conformance/inspect.json#inspect-rrn-main",
   "testdata/conformance/inspect.json#inspect-unknown-year-sequence-999",
   "number_internal_test.go::TestUnknownYearReadsBackAsUnknown",
 ]
@@ -175,7 +177,7 @@ core = false
 tests = [
   "conformance_test.go::TestConformanceInspect",
   "rrn_test.go::TestGettersMatchPHP",
-  "testdata/conformance/inspect.json#inspect-rrn-male-1983",
+  "testdata/conformance/inspect.json#inspect-rrn-main",
   "testdata/conformance/inspect.json#inspect-year-known-only",
 ]
 
@@ -187,7 +189,7 @@ core = false
 tests = [
   "conformance_test.go::TestConformanceInspect",
   "rrn_test.go::TestGettersMatchPHP",
-  "testdata/conformance/inspect.json#inspect-rrn-female-1999",
+  "testdata/conformance/inspect.json#inspect-rrn-woman-october",
   "testdata/conformance/inspect.json#inspect-year-known-only",
 ]
 
@@ -222,7 +224,7 @@ core = false
 tests = [
   "conformance_test.go::TestConformanceInspect",
   "rrn_test.go::TestGettersMatchPHP",
-  "testdata/conformance/inspect.json#inspect-rrn-leap-day-2000",
+  "testdata/conformance/inspect.json#inspect-rrn-leap-day-man",
 ]
 
 [[ability]]
@@ -278,7 +280,7 @@ core = false
 tests = [
   "conformance_test.go::TestConformanceInspect",
   "rrn_test.go::TestGettersMatchPHP",
-  "testdata/conformance/inspect.json#inspect-rrn-male-1983",
+  "testdata/conformance/inspect.json#inspect-rrn-main",
 ]
 
 [[ability]]
@@ -288,7 +290,7 @@ status = "covered"
 core = false
 tests = [
   "rrn_test.go::TestKindConstantsMatchPHP",
-  "testdata/conformance/inspect.json#inspect-rrn-male-1983",
+  "testdata/conformance/inspect.json#inspect-rrn-main",
 ]
 
 [[ability]]
@@ -329,7 +331,7 @@ core = true
 tests = [
   "conformance_test.go::TestConformanceConstruct",
   "rrn_test.go::TestParseRemovesSeparators",
-  "testdata/conformance/construct.json#construct-rrn-male-1983",
+  "testdata/conformance/construct.json#construct-rrn-main",
   "testdata/conformance/construct.json#construct-spaces",
   "testdata/conformance/construct.json#construct-wrong-check",
 ]
@@ -354,7 +356,7 @@ core = false
 tests = [
   "conformance_test.go::TestConformanceCreate",
   "rrn_test.go::TestCreateMatchesPHP",
-  "testdata/conformance/create.json#create-rrn-male-1983",
+  "testdata/conformance/create.json#create-rrn-main",
   "testdata/conformance/create.json#create-bis-known-gender",
 ]
 
@@ -379,8 +381,8 @@ core = false
 reason = "A number is personal data, so String returns xx.xx.xx-xxx.xx and never the digits: fmt cannot put a number into a log by accident. HumanFormat returns what PHP's __toString returns."
 tests = [
   "conformance_test.go::TestConformanceConstruct",
-  "rrn_test.go::TestFmtNeverPrintsANumber",
-  "testdata/conformance/construct.json#construct-rrn-male-1983",
+  "redaction_test.go::TestFmtNeverPrintsANumber",
+  "testdata/conformance/construct.json#construct-rrn-main",
 ]
 
 [[ability]]
@@ -391,7 +393,7 @@ core = true
 tests = [
   "conformance_test.go::TestConformanceConstruct",
   "conformance_test.go::TestConformanceInspect",
-  "testdata/conformance/construct.json#construct-rrn-female-1999",
+  "testdata/conformance/construct.json#construct-rrn-woman-october",
 ]
 
 [[ability]]
@@ -413,7 +415,7 @@ core = true
 tests = [
   "conformance_test.go::TestConformanceInspect",
   "rrn_test.go::TestGettersMatchPHP",
-  "testdata/conformance/inspect.json#inspect-rrn-leap-day-2000",
+  "testdata/conformance/inspect.json#inspect-rrn-leap-day-man",
 ]
 
 [[ability]]
@@ -424,7 +426,7 @@ core = false
 tests = [
   "conformance_test.go::TestConformanceInspect",
   "rrn_test.go::TestGettersMatchPHP",
-  "testdata/conformance/inspect.json#inspect-rrn-leap-day-2000",
+  "testdata/conformance/inspect.json#inspect-rrn-leap-day-man",
 ]
 
 [[ability]]
@@ -435,7 +437,7 @@ core = false
 tests = [
   "conformance_test.go::TestConformanceInspect",
   "rrn_test.go::TestGettersMatchPHP",
-  "testdata/conformance/inspect.json#inspect-rrn-born-2004",
+  "testdata/conformance/inspect.json#inspect-rrn-born-june",
 ]
 
 [[ability]]
@@ -446,7 +448,7 @@ core = false
 tests = [
   "conformance_test.go::TestConformanceInspect",
   "rrn_test.go::TestGettersMatchPHP",
-  "testdata/conformance/inspect.json#inspect-rrn-leap-day-1996",
+  "testdata/conformance/inspect.json#inspect-rrn-leap-day-woman",
 ]
 
 [[ability]]
@@ -457,7 +459,7 @@ core = false
 tests = [
   "conformance_test.go::TestConformanceInspect",
   "rrn_test.go::TestGettersMatchPHP",
-  "testdata/conformance/inspect.json#inspect-rrn-female-1999",
+  "testdata/conformance/inspect.json#inspect-rrn-woman-october",
 ]
 
 [[ability]]
@@ -468,7 +470,7 @@ core = false
 tests = [
   "conformance_test.go::TestConformanceInspect",
   "rrn_test.go::TestGettersMatchPHP",
-  "testdata/conformance/inspect.json#inspect-rrn-female-1990",
+  "testdata/conformance/inspect.json#inspect-rrn-woman-november",
 ]
 
 [[ability]]
@@ -479,7 +481,7 @@ core = false
 tests = [
   "conformance_test.go::TestConformanceInspect",
   "rrn_test.go::TestGettersMatchPHP",
-  "testdata/conformance/inspect.json#inspect-rrn-born-2004",
+  "testdata/conformance/inspect.json#inspect-rrn-born-june",
 ]
 
 [[ability]]
@@ -501,7 +503,7 @@ core = false
 tests = [
   "conformance_test.go::TestConformanceInspect",
   "rrn_test.go::TestGettersMatchPHP",
-  "testdata/conformance/inspect.json#inspect-rrn-male-1983",
+  "testdata/conformance/inspect.json#inspect-rrn-main",
 ]
 
 [[ability]]

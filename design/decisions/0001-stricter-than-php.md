@@ -13,11 +13,12 @@ recording PHP's answers while porting it:
 - `isValid()` throws `FallenException` for a number whose check digits match and whose month digits
   are outside 00-12, 20-32, 40-52 and 60-72, such as `83131700162`, instead of returning `false`.
 - `isValid()` checks the text with `/^\d{11}$/`, and `$` matches before a final newline. So
-  `isValid("83091799708\n")` is `true`, `format()` drops the newline and formats the number, and the
+  `isValid("93091700377\n")` is `true`, `format()` drops the newline and formats the number, and the
   constructor keeps the newline in `machineFormat()`.
 - `create()` and `computeCheckDigits()` check nothing. They make a number of an impossible date, a
-  sequence of 0, 999 or more or below 0, and text that is not a date. A year outside 1900-2099 gives a
-  number that reads back as another century: 1899 as 1999, 2100 as 2000. An unknown type throws
+  sequence of 0, 999 or more or below 0, and text that is not a date. A year outside 1900-2099 is read
+  by its third and fourth character: 1899 and 2199 give a number whose year digits are 99. An unknown
+  type throws
   `FallenException`. The object's `create()` throws `UnexpectedValueException` for a result its own
   `isValid()` rejects, and returns the others.
 

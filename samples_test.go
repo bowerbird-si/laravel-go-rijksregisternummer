@@ -19,12 +19,12 @@ import (
 
 // The inventory entries the unit tests use, by key.
 const (
-	keyMale        = "rrn-male-1983"      // a rijksregisternummer for a man
-	keyLeadingZero = "rrn-born-2004"      // a year that starts with 0
-	keyBisUnknown  = "bis-unknown-gender" // a bisnummer, gender unknown
-	keyBisKnown    = "bis-known-gender"   // a bisnummer, gender known
-	keySelf        = "self-assigned"      // a self-assigned number
-	keyYearOnly    = "year-known-only"    // a year without a month
+	keyMale       = "rrn-main"           // a rijksregisternummer for a man
+	keyWoman      = "rrn-woman-november" // a rijksregisternummer for a woman
+	keyBisUnknown = "bis-unknown-gender" // a bisnummer, gender unknown
+	keyBisKnown   = "bis-known-gender"   // a bisnummer, gender known
+	keySelf       = "self-assigned"      // a self-assigned number
+	keyYearOnly   = "year-known-only"    // a year without a month
 )
 
 func loadInventory(t testing.TB) inventory {

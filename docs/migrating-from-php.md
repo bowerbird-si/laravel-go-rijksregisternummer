@@ -18,17 +18,17 @@ Every number on this page is made up and cannot be anybody's today.
 
 | PHP | Go |
 | --- | --- |
-| `new Rijksregisternummer('83.09.17-997.08')` | `n, err := rrn.Parse("83.09.17-997.08")` |
+| `new Rijksregisternummer('93.09.17-003.77')` | `n, err := rrn.Parse("93.09.17-003.77")` |
 | `new Rijksregisternummer($v, '/\D/')` | `n, err := rrn.ParseDigits(rrn.Clean(v, rrn.NonDigits))` |
 | `new Rijksregisternummer($v, $anyOtherPattern)` | No counterpart: clean the text yourself, then call `rrn.ParseDigits` |
 | `new Rijksregisternummer($v, $aPatternThatDoesNotCompile)` | No counterpart. PHP warns, cleans the text to `''` and throws `UnexpectedValueException`; a `CleanMode` always compiles |
 | `UnexpectedValueException` from the constructor | An error: `errors.Is` tells which of the six checks failed |
-| `RijksregisternummerHelper::isValid('83091799708')` | `rrn.ValidDigits("83091799708")`, or `rrn.ParseDigits` for the reason |
+| `RijksregisternummerHelper::isValid('93091700377')` | `rrn.ValidDigits("93091700377")`, or `rrn.ParseDigits` for the reason |
 | `RijksregisternummerHelper::isValid(RijksregisternummerHelper::clean($v))` | `rrn.Valid(v)` |
 | `RijksregisternummerHelper::clean($v)` | `rrn.Clean(v, rrn.Separators)` |
 | `RijksregisternummerHelper::clean($v, '/\D/')` | `rrn.Clean(v, rrn.NonDigits)` |
 | `RijksregisternummerHelper::clean($v, $aPatternThatDoesNotCompile)` | No counterpart. PHP warns and returns `''`; a `CleanMode` always compiles |
-| `RijksregisternummerHelper::format('83091799708')` | `rrn.Format("83091799708")` |
+| `RijksregisternummerHelper::format('93091700377')` | `rrn.Format("93091700377")` |
 
 PHP's constructor puts the rejected text in its exception's message. Go's errors never contain the
 input, so an error can go into a log.
@@ -67,7 +67,7 @@ Each getter exists on the object and as a helper that takes the 11 digits. Both 
 | `isKnownBirthday()` | `n.IsKnownBirthday()` |
 | `isRijksregisternummer()` | `n.IsRijksregisternummer()` |
 | `isSelfAssigned()` | `n.IsSelfAssigned()` |
-| `RijksregisternummerHelper::getBirthday('83091799708')` | `rrn.MustParse("83091799708").Birthday()`, or `ParseDigits` with its error for input you don't control |
+| `RijksregisternummerHelper::getBirthday('93091700377')` | `rrn.MustParse("93091700377").Birthday()`, or `ParseDigits` with its error for input you don't control |
 
 PHP's helpers expect a clean, valid number, and answer something for anything else: the shared test
 cases keep what they answer for a number `isValid()` rejects. Go's methods exist on a number that
@@ -104,21 +104,20 @@ The kind has no default in Go: pass `rrn.KindRijksregisternummer` where PHP's ca
 | Input | PHP | Go |
 | --- | --- | --- |
 | `isValid('83131700162')`: check digits match, month 13 | Throws `FallenException` | `ValidDigits` is `false`; `ParseDigits` returns `rrn.ErrInvalidMonth` |
-| `isValid("83091799708\n")` | `true` | `ValidDigits` is `false`; `ParseDigits` returns `rrn.ErrInvalidLength` |
-| `format("83091799708\n")` | `'83.09.17-997.08'` | `Format` returns the text unchanged |
-| `new Rijksregisternummer("83091799708\n")` | Keeps the newline in `machineFormat()` | `rrn.ErrInvalidLength` |
-| `create('2004-02-30', 998)` | A number `isValid()` rejects | `rrn.ErrInvalidDate` |
+| `isValid("93091700377\n")` | `true` | `ValidDigits` is `false`; `ParseDigits` returns `rrn.ErrInvalidLength` |
+| `format("93091700377\n")` | `'93.09.17-003.77'` | `Format` returns the text unchanged |
+| `new Rijksregisternummer("93091700377\n")` | Keeps the newline in `machineFormat()` | `rrn.ErrInvalidLength` |
+| `create('2004-02-30', 1)` | A number `isValid()` rejects | `rrn.ErrInvalidDate` |
 | `create('1983-09-17', 0)` or `999` | A number `isValid()` rejects | `rrn.ErrSequenceOutOfRange` |
-| `create('1899-03-19', 998)` | `99031999847`, which reads back as 1999 | `rrn.ErrYearOutOfRange` |
-| `create('2100-03-19', 998)` | `00031999834`, which reads back as 2000 | `rrn.ErrYearOutOfRange` |
+| `create('1899-02-30', 998)` | A number `isValid()` rejects: PHP reads the third and fourth character of the year | `rrn.ErrYearOutOfRange` |
+| `create('2199-10-19', 2)` | `99101900254`, the number of 2099-10-19: PHP reads the third and fourth character of the year | `rrn.ErrYearOutOfRange` |
 | `create('not-a-date', 999)` | A number for an unknown birthday | Doesn't compile: the birthday is an `rrn.Birth` |
 | `create('1983-09-17', 997, 3)` | Throws `FallenException` | `rrn.ErrInvalidKind` |
 | `create('1983-09-17', -997)` | Text with a minus sign in it, which is not a number | `rrn.ErrSequenceOutOfRange` |
 
 PHP's object `Rijksregisternummer::create()` throws `UnexpectedValueException` where the helper makes
-something its own `isValid()` rejects, and returns the 1899 and 2100 numbers above as they are. Go
-returns the same typed error from `Create` and `ComputeCheckDigits`, and every number `Create` returns
-passes `Parse`.
+something its own `isValid()` rejects, and returns the 2199 number above as it is. Go returns the same
+typed error from `Create` and `ComputeCheckDigits`, and every number `Create` returns passes `Parse`.
 
 The zero `rrn.Birth` is `rrn.ErrInvalidDate`, so a birthday that was never set does not become a
 number for an unknown birthday.

@@ -100,23 +100,26 @@ var divergences = map[string]divergence{
 	"format-trailing-newline":    {reason: "Go returns the text unchanged"},
 	"construct-trailing-newline": {reason: "Go rejects the text"},
 	// rrn.helper.create.invalid_input and rrn.object.create.invalid_input.
-	"create-invalid-date-feb-30":       {reason: "Go returns ErrInvalidDate"},
-	"create-invalid-date-feb-29":       {reason: "Go returns ErrInvalidDate"},
-	"create-invalid-date-april-31":     {reason: "Go returns ErrInvalidDate"},
-	"create-sequence-zero":             {reason: "Go returns ErrSequenceOutOfRange"},
-	"create-sequence-999":              {reason: "Go returns ErrSequenceOutOfRange"},
-	"create-sequence-negative":         {reason: "Go returns ErrSequenceOutOfRange"},
-	"create-sequence-minus-one":        {reason: "Go returns ErrSequenceOutOfRange"},
-	"create-sequence-1000":             {reason: "Go returns ErrSequenceOutOfRange"},
-	"create-unknown-year-sequence-999": {reason: "Go returns ErrSequenceOutOfRange"},
-	"create-invalid-month-13":          {reason: "Go returns ErrInvalidDate"},
-	"create-birthday-garbage":          {reason: "Go has no garbage birthday: the zero Birth is ErrInvalidDate"},
-	"create-birthday-empty":            {reason: "Go has no empty birthday: the zero Birth is ErrInvalidDate"},
-	"create-year-1899":                 {reason: "Go returns ErrYearOutOfRange"},
-	"create-year-2100":                 {reason: "Go returns ErrYearOutOfRange"},
-	"create-type-zero":                 {reason: "Go returns ErrInvalidKind"},
-	"create-type-three":                {reason: "Go returns ErrInvalidKind"},
-	"create-type-negative":             {reason: "Go returns ErrInvalidKind"},
+	"create-invalid-date-feb-30":            {reason: "Go returns ErrInvalidDate"},
+	"create-invalid-date-feb-29":            {reason: "Go returns ErrInvalidDate"},
+	"create-invalid-date-april-31":          {reason: "Go returns ErrInvalidDate"},
+	"create-sequence-zero":                  {reason: "Go returns ErrSequenceOutOfRange"},
+	"create-sequence-999":                   {reason: "Go returns ErrSequenceOutOfRange"},
+	"create-sequence-negative":              {reason: "Go returns ErrSequenceOutOfRange"},
+	"create-sequence-minus-one":             {reason: "Go returns ErrSequenceOutOfRange"},
+	"create-sequence-1000":                  {reason: "Go returns ErrSequenceOutOfRange"},
+	"create-unknown-year-sequence-999":      {reason: "Go returns ErrSequenceOutOfRange"},
+	"create-unknown-year-1900-sequence-999": {reason: "Go returns ErrSequenceOutOfRange: PHP makes a number of the 1900 base for an unknown year"},
+	"create-invalid-month-13":               {reason: "Go returns ErrInvalidDate"},
+	"create-birthday-garbage":               {reason: "Go has no garbage birthday: the zero Birth is ErrInvalidDate"},
+	"create-birthday-empty":                 {reason: "Go has no empty birthday: the zero Birth is ErrInvalidDate"},
+	// PHP reads the third and fourth character of the year: 1899 and 2199
+	// give a number whose year digits are 99.
+	"create-year-below-1900": {reason: "Go returns ErrYearOutOfRange"},
+	"create-year-2199":       {reason: "Go returns ErrYearOutOfRange"},
+	"create-type-zero":       {reason: "Go returns ErrInvalidKind"},
+	"create-type-three":      {reason: "Go returns ErrInvalidKind"},
+	"create-type-negative":   {reason: "Go returns ErrInvalidKind"},
 	// rrn.object.construct.custom_pattern.
 	"construct-custom-pattern-removes-digits": {reason: "Go has no pattern parameter", noCounterpart: true},
 	"construct-malformed-pattern":             {reason: "Go has no pattern parameter", noCounterpart: true},
@@ -508,15 +511,17 @@ func birthParts(birthday string) (year, month, day int, monthUnknown, isDate boo
 	return year, month, day, month == 0, true
 }
 
-// birth is the Go form of a birthday PHP's create() takes.
+// birth is the Go form of a birthday PHP's create() takes. A birthday with an
+// unknown year and month has no Go form here: the register assigns those
+// numbers, so this port makes none (see TestConformanceCreate).
 func birth(year, month, day int, monthUnknown, isDate bool) rrn.Birth {
 	switch {
 	case !isDate:
 		return rrn.Birth{}
-	case year == 0 && monthUnknown:
-		return rrn.BornUnknown(day)
-	case monthUnknown:
+	case monthUnknown && year != 0:
 		return rrn.BornInYear(year, day)
+	case monthUnknown:
+		return rrn.Birth{}
 	}
 	return rrn.BornOn(year, time.Month(month), day)
 }
@@ -544,6 +549,12 @@ func TestConformanceCreate(t *testing.T) {
 			// Go's answer, exactly: the first check Create documents, from the
 			// inputs, without the package.
 			expected := createError(isDate, year, month, day, input.Sequence, typeNumber, monthUnknown)
+			// No number is made for a birthday that has passed, or for an
+			// unknown year: such a number may be somebody's. Go rejects these
+			// inputs. If it ever accepted one, this test would stop here.
+			if expected == nil && (year < 2090 || year > 2099) {
+				t.Fatalf("case %q: Go would make a number for a birthday that has passed or is unknown, and this port makes no such number", c.ID)
+			}
 			n, err := rrn.Create(b, input.Sequence, rrn.Kind(typeNumber))
 			_, errCheck := rrn.ComputeCheckDigits(b, input.Sequence, rrn.Kind(typeNumber))
 			if !sameError(err, expected) || !sameError(errCheck, expected) {
