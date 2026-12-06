@@ -1,7 +1,7 @@
 # laravel-go-rijksregisternummer
 
 <!-- kit:badges -->
-[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-go-rijksregisternummer/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-go-rijksregisternummer/actions/workflows/ci.yml) [![status: pre-release](https://img.shields.io/badge/status-pre--release-orange?style=flat)](#status-and-licence) [![docs](https://img.shields.io/badge/docs-guide-blue?style=flat&logo=readthedocs)](docs/index.md) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%20183%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![Go 1.27](https://img.shields.io/badge/Go-1.27-blue?style=flat&logo=go)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-go-rijksregisternummer/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-go-rijksregisternummer/actions/workflows/ci.yml) [![status: pre-release](https://img.shields.io/badge/status-pre--release-orange?style=flat)](#status-and-licence) [![docs](https://img.shields.io/badge/docs-guide-blue?style=flat&logo=readthedocs)](docs/index.md) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%20185%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![Go 1.27](https://img.shields.io/badge/Go-1.27-blue?style=flat&logo=go)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
 <!-- /kit:badges -->
 
 Go port of [`setbased/rijksregisternummer`](https://github.com/SetBased/php-rijksregisternummer): validate, format, parse and create Belgian national register numbers (rijksregisternummers, bisnummers and self-assigned numbers) for Go and Laravel for Go. Community package, not affiliated with Laravel. A number such as `93.09.17-003.77` has 11 digits: the birth date, a sequence number and two check digits. The `rrn` package parses, checks, formats and creates numbers with the standard library only; `rrnrule` adds validation rules for Laravel for Go. The tests compare the output with fixtures that the PHP package generates.
@@ -81,7 +81,7 @@ Follows [setbased/rijksregisternummer](https://github.com/SetBased/php-rijksregi
 
 | Parity level | Abilities | Covered | Diverged | Planned | PHP fixtures | Last verified |
 | --- | --- | --- | --- | --- | --- | --- |
-| full | 44 | 37 | 7 | 0 | 183 | 2026-12-05 |
+| full | 44 | 37 | 7 | 0 | 185 | 2026-12-05 |
 
 Every ability is listed in [`parity.toml`](parity.toml), with the tests that cover it or the reason it differs.
 <!-- /kit:parity -->
@@ -146,7 +146,7 @@ There is nothing to configure. Import `github.com/bowerbird-si/laravel-go-rijksr
 The `rrn` package needs Go 1.27 or later and nothing else. Only `rrnrule` uses the framework.
 
 <!-- kit:counts -->
-59 tests · 183 PHP fixtures · 1 fuzz target (counted by `kit readme`)
+59 tests · 185 PHP fixtures · 1 fuzz target (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->
