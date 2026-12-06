@@ -359,7 +359,7 @@ id = "rrn.object.create.invalid_input"
 upstream = "Rijksregisternummer::create() with invalid input"
 status = "diverged"
 core = false
-reason = "Create returns the same typed errors as for the helper. PHP's object create throws UnexpectedValueException for a number its own isValid rejects, and for a negative sequence it removes the minus and returns a valid number for the positive one."
+reason = "Create returns the same typed errors as for the helper. PHP's object create returns every number its helper makes that isValid does not reject, such as a year that reads back as another century, and throws UnexpectedValueException for one isValid rejects; for an unknown type it throws FallenException."
 tests = [
   "conformance_test.go::TestConformanceCreate",
   "rrn_test.go::TestCreateRejectsWhatPHPAccepts",

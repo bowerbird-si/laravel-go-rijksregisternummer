@@ -47,9 +47,10 @@ func BornUnknown(dayDigits int) Birth {
 // Rijksregisternummer::create.
 //
 // Unlike PHP, Create checks its input. The errors, in this order:
-// ErrInvalidKind, ErrYearOutOfRange, ErrInvalidDate (a date that does not
-// exist, day digits outside 0-99 for an unknown month, or the zero Birth) and
-// ErrSequenceOutOfRange. Every number Create returns passes Parse.
+// ErrInvalidKind; ErrInvalidDate for the zero Birth; ErrYearOutOfRange;
+// ErrInvalidDate for a date that does not exist or day digits outside 0-99
+// for an unknown month; and ErrSequenceOutOfRange. Every number Create
+// returns passes Parse.
 func Create(b Birth, sequence int, kind Kind) (Number, error) {
 	firstNine, err := compose(b, sequence, kind)
 	if err != nil {

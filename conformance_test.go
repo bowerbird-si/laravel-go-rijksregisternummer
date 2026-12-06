@@ -76,17 +76,6 @@ func result(t *testing.T, c conformanceCase) phpResult {
 	return out
 }
 
-// results decodes a case's output into its outcomes by name: inspect, create
-// and construct.
-func results(t *testing.T, c conformanceCase) map[string]phpResult {
-	t.Helper()
-	var out map[string]phpResult
-	if err := json.Unmarshal(c.Out, &out); err != nil {
-		t.Fatalf("case %q: decode out: %v", c.ID, err)
-	}
-	return out
-}
-
 // divergences are the cases where Go deliberately answers differently from
 // PHP, with the reason. parity.toml and the README's "Differences from PHP"
 // name the same differences. A case listed here that PHP no longer answers
@@ -574,7 +563,8 @@ func TestConformanceCreate(t *testing.T) {
 }
 
 // rejectedBy is the error Go gives for a create case whose input PHP accepts.
-// The order of Create's checks decides it: kind, year, date, sequence.
+// The order of Create's checks decides it: kind, the zero Birth, year, date,
+// sequence.
 func rejectedBy(id string, isDate bool) error {
 	switch {
 	case strings.Contains(id, "type-"):

@@ -29,20 +29,24 @@ const (
 // as Any.
 //
 // The field is a string, a *string, a validation.Sometimes[string] or a named
-// string type without UnmarshalText. As for the framework's own rules, a field
-// that is missing, null or blank is skipped: add rule.Required when it must be
-// sent.
+// string type without UnmarshalText. The rule is not implicit, like most of
+// the framework's own: a field that is missing, null or bound blank is
+// skipped, and an omitted Sometimes field skips every rule. Add rule.Required
+// when the field must be sent.
 //
 // The binder hands the digits of a JSON number to any type that reads itself
-// from text, and a rule cannot see which form was sent either. So every rule
-// fails a field typed rrn.Number in a request, and always fails a named string
-// type with UnmarshalText and json.Number. Bind the number as a string in a
-// form. Without a request, Any accepts a typed field that holds a number; see
+// from text, and a rule cannot see which form was sent either. So when the
+// rule runs, it fails a field typed rrn.Number that was bound from request
+// input, and a named string type with UnmarshalText or json.Number. Bind the
+// number as a string in a form, and in a filter bound with QueryInto:
+// there Any fails a typed default as soon as the query has a parameter, and
+// Laravel then drops every parameter. Without request input, Any accepts a
+// typed field that holds a number, and rejects the zero value; see
 // checkBound.
 //
 // A value that binds as blank is skipped before the rule runs. A type whose
-// UnmarshalText turns a number into empty text leaves an empty field that way,
-// never a number; rule.Required rejects it.
+// UnmarshalText reads a number into empty text leaves its bound text empty, so
+// Parse rejects that text; rule.Required rejects the field.
 type Rule struct {
 	mode    mode
 	message string
@@ -127,8 +131,10 @@ func (r Rule) checkText(value any) bool {
 	return err == nil
 }
 
-// readsText reports whether the binder gives a type the text of a JSON number
-// too, so that the bound value cannot tell what the request sent.
+// readsText reports whether a bound value of type t cannot be trusted to be
+// the text that was submitted. The binder gives a type with UnmarshalText the
+// digits of a JSON number as text. It fills json.Number from a string only,
+// but that type names a number all the same.
 func readsText(t reflect.Type) bool {
 	return t == jsonNumberType || reflect.PointerTo(t).Implements(textUnmarshalerType)
 }
@@ -136,9 +142,13 @@ func readsText(t reflect.Type) bool {
 // checkBound checks a field that holds an rrn.Number. Binding has already read
 // the text with rrn.Parse, and it hands a JSON number's digits to rrn.Number
 // as text. A rule cannot tell either from the bound value, and Field.Path does
-// not locate the submitted value exactly. So only Any accepts a typed value,
-// and only where no request was sent: then the value was set in code. There it
-// must hold a number, because rule.Required alone passes a zero rrn.Number.
+// not locate the submitted value exactly (a key may contain a dot). So only
+// Any accepts a typed value, and only where the request carries no input at
+// all: then the value was set in code. That is not a check of where this one
+// value came from: with QueryInto, Any fails a typed default as soon as the
+// query has a parameter, and Laravel then drops every parameter. Where Any
+// accepts a typed value it must hold a number, because rule.Required alone
+// passes a zero rrn.Number.
 func (r Rule) checkBound(value rrn.Number, field validation.Field) bool {
 	return r.mode == modeAny && !value.IsZero() && len(field.Input()) == 0
 }

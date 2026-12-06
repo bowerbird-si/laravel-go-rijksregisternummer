@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"strings"
 	"testing"
 
 	laravel "go.laravel.com"
@@ -230,6 +231,14 @@ func newTestApp(t *testing.T) *laraveltest.Client {
 				route.Post("/typed-ptr-any", func(r *web.Request) *web.Response { return ok[typedPtrAnyForm](r) })
 				route.Post("/typed-digits", func(r *web.Request) *web.Response { return ok[typedDigitsForm](r) })
 				route.Post("/batch", func(r *web.Request) *web.Response { return ok[batchForm](r) })
+				// Filters bound with QueryInto (TestQueryInto).
+				route.Get("/typed-filter", typedFilterResponse)
+				route.Get("/string-filter", func(r *web.Request) *web.Response { return stringFilterResponse(r, nil) })
+				route.Get("/default-string-filter", func(r *web.Request) *web.Response {
+					notANumber := "not-a-number"
+					return stringFilterResponse(r, &notANumber)
+				})
+				route.Get("/sometimes-typed-filter", sometimesTypedFilterResponse)
 				route.Post("/typed-batch", func(r *web.Request) *web.Response { return ok[typedBatchForm](r) })
 				route.Post("/item", func(r *web.Request) *web.Response { return ok[itemForm](r) })
 				// Types the binder reads from text, with a rule chosen per mode.
@@ -323,11 +332,19 @@ func TestOptionalSometimesAndNonStringInputs(t *testing.T) {
 // know what the request sent for such a field. Every rule fails them.
 func TestTypesThatReadTextFail(t *testing.T) {
 	client := newTestApp(t)
+	messages := map[string]string{"any": anyMessage, "digits": digitsMessage}
 	for _, dir := range []string{"reading", "normalizing", "number"} {
 		for name := range modes {
-			for _, body := range []string{`83091799708`, `"83091799708"`, `"83.09.17-997.08"`} {
-				client.PostBody("/api/"+dir+"/"+name, "application/json", []byte(`{"national_number":`+body+`}`)).
-					AssertStatus(422).AssertInvalid("national_number")
+			for _, number := range []string{`83091799708`, `"83091799708"`, `"83.09.17-997.08"`} {
+				// A json.Number field is filled from a string only: a number
+				// fails in the binder, with the binder's message. Every other
+				// value reaches the rule, which fails it with its own.
+				want := messages[name]
+				if dir == "number" && !strings.HasPrefix(number, `"`) {
+					want = "The national number field must be a string."
+				}
+				client.PostBody("/api/"+dir+"/"+name, "application/json", []byte(`{"national_number":`+number+`}`)).
+					AssertStatus(422).AssertInvalidMessage("national_number", want)
 			}
 		}
 	}
@@ -496,7 +513,7 @@ func TestMessages(t *testing.T) {
 		errs, _ := validation.Validate(ctx, &f)
 		for _, field := range errs {
 			for _, message := range field.Messages {
-				if len(value) >= 11 && stringsContains(message, value) {
+				if len(value) >= 11 && strings.Contains(message, value) {
 					t.Errorf("message %q contains the number %q", message, value)
 				}
 			}
@@ -504,11 +521,32 @@ func TestMessages(t *testing.T) {
 	}
 }
 
-func stringsContains(text, part string) bool {
-	for i := 0; i+len(part) <= len(text); i++ {
-		if text[i:i+len(part)] == part {
-			return true
+// ContactFilter is the optional field of the validation guide.
+type ContactFilter struct {
+	NationalNumber *string `json:"national_number"`
+}
+
+func (f *ContactFilter) Rules() validation.Rules {
+	return validation.For(f, rule.Field(&f.NationalNumber, rrnrule.Any()))
+}
+
+// TestGuideSnippets keeps the validation guide's code compiling.
+func TestGuideSnippets(t *testing.T) {
+	var form RegistrationForm
+	var filter ContactFilter
+	_ = rule.Field(&form.NationalNumber, rrnrule.Any().Message("Enter a valid :attribute.")).Label("national register number")
+	_ = rule.Field(&form.NationalNumber, rule.Message(rrnrule.Any(), "Check the :attribute."))
+	_, _ = validation.Validate(context.Background(), &filter)
+
+	// The walkthrough's handler.
+	_ = func(r *web.Request) *web.Response {
+		form, err := r.Validate[RegistrationForm]()
+		if err != nil {
+			return web.Fail(err)
 		}
+		// The rule has passed, so ParseDigits cannot fail here.
+		n, _ := rrn.ParseDigits(form.NationalNumber)
+		year, _ := n.BirthYear()
+		return web.Text(fmt.Sprint(year))
 	}
-	return false
 }
