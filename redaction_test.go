@@ -81,9 +81,8 @@ var handedVerbs = []string{
 // promisedVerbs are spellings of the verbs fmt hands to a type's Format
 // method: every verb of the package that takes an argument, with flags, a
 // width and a precision on some, and two verbs that fit nothing. %T, %p
-// and %w are not among them. promisedFormats has every spelling. The verbs
-// that fit nothing are put together at run time: go vet reads a format
-// string.
+// and %w are not among them. promisedFormats has many more. The verbs that
+// fit nothing are put together at run time: go vet reads a format string.
 var promisedVerbs = []string{
 	"%v", "%+v", "%-v", "%#v", "%5v", "%-5v", "%05v", "%.2v",
 	"%s", "%+s", "%5s", "%-5s",
@@ -99,11 +98,11 @@ var promisedVerbs = []string{
 	"%" + "k", "%" + "µ",
 }
 
-// promisedFormats are every spelling of a verb fmt hands to a type's
+// promisedFormats are many spellings of the verbs fmt hands to a type's
 // Format method: each letter but T, p and w, and three verbs of other
-// scripts, each behind every pair of flags at most, with a width and a
-// precision or without. They are put together at run time: go vet reads a
-// format string.
+// scripts, behind every pair of flags at most, with a width and a
+// precision or without, 4,992 of them. They are put together at run time:
+// go vet reads a format string.
 func promisedFormats() []string {
 	var verbs []rune
 	for letter := rune('a'); letter <= 'z'; letter++ {
@@ -372,6 +371,9 @@ func TestEachPrintingMethodNeverGivesTheNumber(t *testing.T) {
 	}
 	if got, err := n.AppendText(nil); err != nil || string(got) != n.HumanFormat() {
 		t.Error("AppendText of a number is not the human form")
+	}
+	if got, err := zero.AppendText(nil); err != nil || len(got) != 0 {
+		t.Error("AppendText of the zero value is not empty")
 	}
 }
 
