@@ -97,10 +97,10 @@ It does not call them for a verb it keeps for itself, such as `%p`, nor for a va
 `Number` in a way it prints by reflection.
 
 **Fix.** Pass `n.String()` when the format string is not under your control: no verb gets behind a
-string. For a struct that is no error, `%v` and `%s` ask a `String` method, and every verb `fmt`
-hands to the type asks a `Format` method. Neither is asked for `%p`, nor for `%w` in `fmt.Sprintf`.
-An error comes to `fmt` through its `Error` method first, unless it has a `Format` method; in
-`fmt.Errorf`, `%w` of an error asks those. Or log the struct by its fields.
+string. For plain `%v` and `%s`, `fmt` calls a `Format` method if the value has one, otherwise the
+`Error` method of an error, otherwise a `String` method. It asks none of them for `%p`, nor for
+`%w` in `fmt.Sprintf`. In `fmt.Errorf`, `%w` of an error goes as `%v` does. Or log the struct by
+its fields.
 
 ## A JSON log line shows the number
 
