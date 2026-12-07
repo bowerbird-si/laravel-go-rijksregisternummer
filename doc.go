@@ -13,9 +13,10 @@
 //
 // A number is personal data. No error message and no panic in this package
 // contains the input. String, GoString, Format and LogValue give
-// xx.xx.xx-xxx.xx, so fmt prints, and log/slog's built-in handlers log, that
-// for a Number they can reach; the docs of Format and LogValue say where each
-// stops. HumanFormat and Digits give the number, and MarshalText writes it.
+// xx.xx.xx-xxx.xx, so fmt prints that for a Number with every verb it hands
+// to the type, and log/slog's built-in handlers log it for a Number given as
+// an attribute; the docs of Format and LogValue say where each stops.
+// HumanFormat and Digits give the number, and MarshalText writes it.
 //
 // Community package, not affiliated with Laravel.
 package rrn

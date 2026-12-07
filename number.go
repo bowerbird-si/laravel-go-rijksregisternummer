@@ -64,10 +64,10 @@ var (
 // from two goroutines at once.
 //
 // A Number is personal data. String, GoString and Format give
-// xx.xx.xx-xxx.xx, so fmt prints that for a Number it can reach, with every
-// verb it hands to the type; LogValue makes log/slog's built-in handlers log
-// the same for a Number given as an attribute. fmt prints the raw bytes where
-// it does not reach the Number: Format and LogValue say where each stops.
+// xx.xx.xx-xxx.xx, so fmt prints that for a Number with every verb it hands
+// to the type, and log/slog's built-in handlers log the same for a Number
+// given as an attribute. fmt prints the raw bytes in a diagnostic for a verb
+// that does not fit a value: Format and LogValue say where each stops.
 // HumanFormat and Digits give the number, and MarshalText writes it.
 type Number struct {
 	digits [11]byte
@@ -162,9 +162,9 @@ const redacted = "xx.xx.xx-xxx.xx"
 
 // String returns xx.xx.xx-xxx.xx for a number and "" for the zero value. It
 // never returns the digits, so a Number printed or logged as it is does not
-// give away a person's number. A value that holds a Number is printed as fmt
-// prints it: see Format. HumanFormat has the number. Format and LogValue give
-// the same.
+// give away a person's number. A value that holds a Number, and a diagnostic
+// of fmt, are printed as fmt prints them: see Format. HumanFormat has the
+// number. Format and LogValue give the same.
 //
 // PHP's __toString and humanFormat return the number; String differs on purpose.
 func (n Number) String() string {
@@ -183,18 +183,16 @@ func (n Number) GoString() string {
 // %d, %c, %x and the others give no digit either.
 //
 // fmt calls it for a Number it can reach: as a value, through a pointer, and
-// in an exported field of a struct, a slice or a map, at any depth. fmt
-// prints the raw bytes where it does not reach the Number:
-//
-//   - with %p and %w, the verbs it keeps for itself. %w shows the bytes of
-//     every value that holds the Number by value, a pointer included. %p
-//     shows them for a struct or an array, and prints the address of a
-//     pointer, a slice or a map.
-//   - in a diagnostic for a verb a value cannot answer, such as %s given to
-//     a pointer inside a struct, a slice or a map. The diagnostic prints the
-//     value as reflection sees it, and so the Number behind the pointer.
-//   - for a Number in an unexported field of another struct that has no
-//     Format method of its own. A String method alone covers %v, %s and %+v.
+// in an exported field of a struct, a slice or a map, at any depth. It does
+// not reach the Number, and prints its raw bytes, where a verb does not fit a
+// value and it writes a diagnostic %!verb(type=value): for %p, and for %w in
+// fmt.Sprintf, given to a Number, or to a value that holds the Number, is no
+// error and has no pointer in it; for a verb for basic types given to a
+// pointer inside a struct, a slice or a map, such as %s; and for a Number in
+// an unexported field of another struct that has no Format method of its own.
+// A String method alone covers %v, %s and %+v.
+// An error that holds a Number prints what its Error method says with %v, %s
+// and %w.
 //
 // When the format string is not under your control, pass n.String(): no verb
 // gets behind a string.
@@ -209,11 +207,12 @@ func (n Number) Format(f fmt.State, _ rune) {
 //
 // slog calls it for a Number given as an attribute's value, a pointer
 // included. A handler that does not resolve attributes decides itself what it
-// writes: pass n.String() to one. Any other value that holds a Number is
-// logged as slog logs that value: the text handler formats it with %+v, as
-// fmt does, and so reaches the Number; the JSON handler marshals it, and so
-// writes the number. Log such a value by its fields, or give it a LogValue
-// method of its own.
+// writes: Resolve, String and fmt all give xx.xx.xx-xxx.xx, and what the
+// handler writes is its own decision, so pass n.String() to one you do not
+// control. Any other value that holds a Number is logged as slog logs that
+// value: the text handler formats it with %+v, as fmt does, and so reaches
+// the Number; the JSON handler marshals it, and so writes the number. Log
+// such a value by its fields, or give it a LogValue method of its own.
 func (n Number) LogValue() slog.Value {
 	return slog.StringValue(n.String())
 }

@@ -92,11 +92,13 @@ validation.
 **Symptom.** `fmt` prints `{[56 51 …]}` for a `Number` given to `%p` or `%w`, or for a struct that
 holds one.
 
-**Cause.** `fmt` prints the raw bytes where it does not reach the `Number`: with the two verbs it
-keeps for itself, `%w` for every value that holds the `Number` by value and `%p` for a struct or
-an array that holds it; in what it prints for a verb a value cannot answer, such as `%s` given to
-a pointer inside a struct; and in an unexported field of another struct without a `Format`
-method. A `String` method alone covers `%v`, `%s` and `%+v`.
+**Cause.** When a verb does not fit a value, `fmt` writes a diagnostic `%!verb(type=value)` and
+prints the value as reflection sees it. So it prints the raw bytes of a `Number` given to `%p`
+or, in `fmt.Sprintf`, to `%w`; of a value that holds the `Number`, is no error and has no pointer
+in it, given to those two; of a pointer inside a struct, a slice or a map given a verb for basic
+types, such as `%s`; and of a `Number` in an unexported field of another struct without a
+`Format` method. An error that holds a `Number` prints what its `Error` method says with `%v`,
+`%s` and `%w`. A `String` method alone covers `%v`, `%s` and `%+v`.
 
 **Fix.** Use another verb. Give a struct with an unexported `Number` field a `Format` method, or
 log it by its fields. When the format string is not under your control, pass `n.String()`: no verb

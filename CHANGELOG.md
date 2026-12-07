@@ -21,9 +21,9 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 - Sentinel errors that say why a number was rejected: `ErrInvalidLength`, `ErrInvalidCharacters`,
   `ErrInvalidChecksum`, `ErrInvalidMonth`, `ErrInvalidDate`, `ErrSequenceOutOfRange`,
   `ErrYearOutOfRange` and `ErrInvalidKind`. None contains the input.
-- `String`, `GoString`, `Format` and `LogValue` give `xx.xx.xx-xxx.xx`, so `fmt` prints that for a
-  `Number` it can reach, and `log/slog`'s built-in handlers log it for a `Number` given as an
-  attribute.
+- `String`, `GoString`, `Format` and `LogValue` give `xx.xx.xx-xxx.xx` (the empty string for the
+  zero value), so `fmt` prints that for a `Number` with every verb it hands to the type, and
+  `log/slog`'s built-in handlers log it for a nonzero `Number` given as an attribute.
 - JSON and text encoding in the `yy.mm.dd-nnn.cc` form, and `database/sql` storage as 11 digits.
 - The PHP parity fixtures, shared with `laravel-rust-rijksregisternummer`.
 - `rrnrule`, validation rules for Laravel for Go: `Any` and `Digits`, each with a `Message` method.

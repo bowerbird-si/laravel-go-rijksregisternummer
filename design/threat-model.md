@@ -18,17 +18,18 @@ design is shared with laravel-rust-rijksregisternummer, which owns the test fixt
 ## Controls
 
 - **Printing and logging.** `String`, `GoString`, `Format` and `LogValue` give `xx.xx.xx-xxx.xx`, so
-  `fmt` prints that for a `Number` it can reach, with every verb it hands to the type, and the
-  built-in handlers of `log/slog`, with any handler that resolves a `LogValuer` attribute, log it
-  for a `Number` given as an attribute (`redaction_test.go::TestFmtNeverPrintsANumber`,
-  `TestSlogNeverLogsANumber`). The zero value prints and logs as an empty string. A handler that
-  does not resolve attributes writes what it decides. `HumanFormat` and `Digits` give the number
-  to code that asks for it. Where `fmt` does not reach the `Number` is listed below, and pinned by
-  `redaction_test.go::TestFmtPrintsRawBytesWhereItCannotReachTheNumber`.
+  `fmt` prints that for a `Number` with every verb it hands to the type, and the built-in
+  handlers of `log/slog` log it for a nonzero `Number` given as an attribute
+  (`redaction_test.go::TestFmtNeverPrintsANumber`, `TestSlogNeverLogsANumber`). The zero value
+  prints and logs as an empty string. A handler that resolves a `LogValuer` attribute before it
+  writes gets the same, and one that does not writes what it decides. `HumanFormat` and `Digits`
+  give the number to code that asks for it. Where `fmt` prints the raw bytes is listed below, and
+  pinned by `redaction_test.go::TestFmtPrintsRawBytesWhereItCannotReachTheNumber`.
 - **Errors and panics.** No error message contains the input: the sentinels have fixed messages, `Scan`
   builds its error from the kind of a value it cannot read and never the value, and `MustParse`
-  panics with the error's message only (`privacy_test.go::TestErrorsNeverContainTheInput`,
-  `TestScanNamesTheKindNotTheValue`; the panic is exercised by `rrn_test.go::TestMustParse`).
+  panics with a fixed prefix and the error's message
+  (`privacy_test.go::TestErrorsNeverContainTheInput`, `TestScanNamesTheKindNotTheValue`; the panic
+  is exercised by `rrn_test.go::TestMustParse`).
 - **Intentional serialization.** `MarshalText` and `AppendText` write the human form, and `Value` writes
   the digits, for JSON and SQL. The docs say that a `Number` in a response or a column is a decision to
   send or keep personal data.
@@ -50,28 +51,39 @@ design is shared with laravel-rust-rijksregisternummer, which owns the test fixt
   is kept. A failing input that the fuzzing writes under `testdata/fuzz` is looked at as any
   number here is, before it is committed.
 - **The repository's numbers.** Every number-shaped value in every tracked file, in every file
-  name and in the text of every symbolic link is listed in the fixtures' `synthetic.json`, and
-  every listed value follows the owner's rule: a valid number is for a birth year from 2090 to
-  2099, complete or not; every other is one the register never assigns, for a wrong check digit,
-  a sequence of 000 or 999, a month outside the four bands, or a date that does not exist with
-  a day of 1 to 31. Each number is what PHP's `create` makes of its inputs, and each derived
-  value what its named rule makes. No tracked file builds a birthday from a date before 2090, or
-  from an unknown year, outside lines marked as making no number, with their reason. The scan
-  reads the files as text, not through the package's parser and not with Go's syntax, and
-  reports a place and a category, never a number, a path that holds one, a key or a call
-  (`synthetic_test.go::TestNoRealPersonsNumber`, which the tests at the end of that file check). It does not
-  find a number split across lines, built at run time, or encoded in a way it does not decode.
+  name and in the text of every symbolic link is listed in the fixtures' `synthetic.json`, with
+  one exception: inside a longer run of digits, a value the register never assigns needs no
+  entry. Every listed value follows the owner's rule: a valid number is for a birth year from
+  2090 to 2099, complete or not; every other is one the register never assigns, for a wrong check
+  digit, a sequence of 000 or 999, a month outside the four bands, or a date that does not exist
+  with a day of 1 to 31. Each number is what PHP's `create` makes of its inputs, with a kind the
+  format knows, and each derived value what its named rule makes, or, for the one rule that says
+  so, the input of the case it names. No tracked file builds a birthday from a date before 2090,
+  or from an unknown year, outside a line of Go code whose line comment says it makes no number,
+  with the count of its calls and the reason; a marker in a string, in a file that is not Go, or
+  with another count has no authority. A call of PHP's `create` in a guide is judged from its
+  inputs, and no number for a passed date or an unknown year is worked out to judge it. The scan
+  reads the files as text, not through the package's parser and not with Go's syntax, and reports
+  a place and a category: the file by its number in git's list and by its path with every digit
+  replaced, the line and the byte, and fixed words, never a number, a key, a call, a count read
+  from the file, or an error's message (`synthetic_test.go::TestNoRealPersonsNumber`, which the
+  tests at the end of that file check). It leaves alone a token of 40 or 64 hexadecimal
+  characters with a letter in it, and the time in a Go pseudo-version in `go.mod` and `go.sum`.
+  It does not find a number split across lines, built at run time, or encoded in a way it does
+  not decode.
 - **Supply chain.** The `rrn` package imports the standard library only. `rrnrule` adds
   `go.laravel.com`; `govulncheck` runs in `scripts/kit ci`.
 
 ## What the package does not protect
 
-- **`fmt` where it does not reach the `Number`.** It prints the raw bytes with `%w`, on the
-  `Number` or on any value that holds it by value, and with `%p` on a struct or an array that
-  holds it; `%p` on a pointer, a slice or a map prints an address. It prints them too in its
-  diagnostic for a verb a value cannot answer, such as `%s` given to a pointer inside a struct,
-  and in an unexported field of another struct without a `Format` method. The guide says to pass
-  `n.String()` when the format string is not under the application's control
+- **`fmt` where it does not reach the `Number`.** When a verb does not fit a value, `fmt` writes
+  a diagnostic `%!verb(type=value)` and prints the value as reflection sees it: so it prints the
+  raw bytes of a `Number` given to `%p` or, in `fmt.Sprintf`, to `%w`, of a value that holds the
+  `Number`, is no error and has no pointer in it, of a pointer inside a struct, a slice or a map
+  given a verb for basic types, and of a `Number` in an unexported field of another struct
+  without a `Format` method. A pointer given `%p` prints an address, and an error prints what its
+  `Error` method says with `%v`, `%s` and `%w`. The guide says to pass `n.String()` when the format
+  string is not under the application's control
   (`redaction_test.go::TestFmtPrintsRawBytesWhereItCannotReachTheNumber`).
 - **A `Number` inside a value that is marshaled.** JSON of an enclosing struct, and `slog`'s JSON handler
   for one, write the number through `MarshalText`. Log such a value by its fields

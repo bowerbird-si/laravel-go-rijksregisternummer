@@ -68,21 +68,24 @@ fmt.Println(n.Digits())      // 93091700377
 ```
 
 - `String`, `GoString`, `Format` and `LogValue` return `xx.xx.xx-xxx.xx`, and an empty string for the
-  zero value. So `fmt` prints that for a `Number` it can reach, with every verb it hands to the
-  type, and `log/slog`'s built-in handlers log it for a `Number` given as an attribute.
+  zero value. So `fmt` prints that for a `Number` with every verb it hands to the type, and
+  `log/slog`'s built-in handlers log it for a nonzero `Number` given as an attribute.
 - `HumanFormat` returns `yy.mm.dd-nnn.cc` and `Digits` the 11 digits. Call them when the application
   means to use or send the number.
-- No error message and no panic of the package contains the input. `MustParse` panics with the
-  error's message only.
+- No error message and no panic of the package contains the input. `MustParse` panics with a
+  fixed prefix and the error's message.
 
-`fmt` prints the raw bytes where it does not reach the `Number`: with `%w`, with `%p` on a value
-that holds the `Number`, in what it prints for a verb a value cannot answer, such as `%s` given to
-a pointer inside a struct, and in an unexported field of another struct without a `Format`
-method. When the format string is not under your control, pass `n.String()`: no verb gets behind a
-string. And a value that holds a `Number` is marshaled as that value is marshaled: JSON of an
-enclosing struct, and `slog`'s JSON handler for one, write the number. Log such a value by its
-fields, or give it a `LogValue` method. A log handler of your own writes the redacted form only if
-it resolves the attribute first: pass `n.String()` to it.
+`fmt` prints the raw bytes where it does not reach the `Number`: when a verb does not fit a
+value, it writes a diagnostic and prints the value as reflection sees it. That is `%p`, and `%w`
+in `fmt.Sprintf`, given to the `Number` or to a value that holds it, is no error and has no
+pointer in it; a verb for basic types given to a pointer inside a struct; and an unexported field
+of another struct without a `Format` method. When the format string is not under your control,
+pass `n.String()`: no verb gets behind a string. And a value that holds a `Number` is marshaled
+as that value is marshaled: JSON of an enclosing struct, and `slog`'s JSON handler for one, write
+the number. Log such a value by its fields, or give it a `LogValue` method. A log handler of
+your own receives a `Number` attribute unresolved; `Resolve`, `String` and `fmt` all give
+`xx.xx.xx-xxx.xx`, and what it writes is its own decision: pass `n.String()` to one you don't
+control.
 [Security and privacy](security.md) lists both.
 
 ## Parse and check
