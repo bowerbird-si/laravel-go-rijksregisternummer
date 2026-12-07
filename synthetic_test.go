@@ -75,7 +75,8 @@ import (
 // inside a longer run, 11 digits with the check digits the format computes;
 // a digit may be in any script, behind an escape, or percent-encoded. Two
 // things are left alone: a hash of 40 or 64 hexadecimal characters, and the
-// time in a Go pseudo-version in go.mod and go.sum.
+// time in a Go pseudo-version where a tracked regular file named go.mod or
+// go.sum has a version. A symbolic link with such a name is read by its text.
 //
 // The scan is a backstop, not a proof, and a plain one: it reads text, it
 // does not find a number that is split across lines, built at run time or
@@ -176,12 +177,7 @@ func scanRepository(t *testing.T, root string, firstSafe int) []finding {
 			add(file, "is neither a regular file nor a symbolic link, so the scan cannot read it")
 			continue
 		}
-		switch filepath.Base(path) {
-		case "go.mod":
-			text = withoutModTimestamp(text)
-		case "go.sum":
-			text = withoutSumTimestamp(text)
-		}
+		text = moduleText(path, kind, text)
 		seen += len(numberShapes(text))
 		for offset, category := range unlisted(text, registered, firstSafe) {
 			line, column := lineColumn(text, offset)
@@ -246,6 +242,23 @@ func errKind(err error) string {
 		return "its name is not valid"
 	}
 	return "the system gives another error"
+}
+
+// moduleText leaves the time of a Go pseudo-version out of the text of a
+// tracked regular file named go.mod or go.sum, and out of the text of no
+// other tracked thing: a symbolic link with such a name is read by the text
+// it points to, as every link is.
+func moduleText(path string, kind int, text string) string {
+	if kind != trackedRegular {
+		return text
+	}
+	switch filepath.Base(path) {
+	case "go.mod":
+		return withoutModTimestamp(text)
+	case "go.sum":
+		return withoutSumTimestamp(text)
+	}
+	return text
 }
 
 // trackedFiles lists the files git tracks at root, in alphabetical order.
@@ -668,7 +681,8 @@ func unlisted(text string, registered map[string]bool, firstSafe int) map[int]st
 // withoutSumTimestamp replaces the time of the pseudo-version that is the
 // version of a record of text, go.sum: a module path, a version with /go.mod
 // after it or without, and a hash that starts with h1:. Any other line of the
-// file stays as it is. The length of every line stays.
+// file stays as it is, a line of another count of fields with it. The length
+// of every line stays.
 func withoutSumTimestamp(text string) string {
 	lines := strings.Split(text, "\n")
 	for i, line := range lines {
@@ -680,23 +694,31 @@ func withoutSumTimestamp(text string) string {
 	return strings.Join(lines, "\n")
 }
 
-// A word is a run of a line that is not blank, with the offset where it
-// starts.
+// A word is a field of a line of go.sum, with the offset where it starts.
 type word struct {
 	text string
 	at   int
 }
 
+// wordsOf gives the fields of line as the Go command reads those of a line
+// of go.sum, with strings.Fields: runs of characters that are not white
+// space by Unicode's rule, which is more than the blank, the tab and the
+// return.
 func wordsOf(line string) []word {
 	var words []word
 	for i := 0; i < len(line); {
-		if strings.ContainsRune(" \t\r", rune(line[i])) {
-			i++
+		r, size := utf8.DecodeRuneInString(line[i:])
+		if unicode.IsSpace(r) {
+			i += size
 			continue
 		}
 		j := i
-		for j < len(line) && !strings.ContainsRune(" \t\r", rune(line[j])) {
-			j++
+		for j < len(line) {
+			r, size := utf8.DecodeRuneInString(line[j:])
+			if unicode.IsSpace(r) {
+				break
+			}
+			j += size
 		}
 		words = append(words, word{line[i:j], i})
 		i = j
@@ -965,7 +987,9 @@ func moduleRecord(path, version modToken) bool {
 // path and, as the second word, a version when there is one; after it a
 // module path and, as the third word again, a version when there is one.
 // Without that version the replacement is a directory, and a directory
-// cannot have one.
+// cannot have one. Go refuses a directory written with a back slash on a
+// system whose separator is the slash; the scan refuses it everywhere, so
+// it reads more where Go reads more.
 func replaceVersions(args []modToken) ([]modToken, bool) {
 	arrow := 2
 	if len(args) >= 2 && args[1].text == "=>" {
@@ -991,7 +1015,7 @@ func replaceVersions(args []modToken) ([]modToken, bool) {
 	}
 	switch len(args) {
 	case arrow + 2:
-		if !isDirectoryPath(target) {
+		if !isDirectoryPath(target) || strings.Contains(target, `\`) {
 			return nil, false
 		}
 	case arrow + 3:
@@ -1808,6 +1832,9 @@ func TestTheScanLeavesModuleTimesAlone(t *testing.T) {
 		"example.com/x " + next + " h1:Qw==",
 		"example.com/x " + pre + " h1:Qw==",
 		"example.com/x " + inc + " h1:Qw==",
+		// The fields of a record are what strings.Fields reads: a form feed
+		// and a no-break space separate them too.
+		"example.com/x\f" + none + "\u00a0h1:Qw==",
 	}
 	mod := []string{
 		"require example.com/x " + next,
@@ -1817,6 +1844,7 @@ func TestTheScanLeavesModuleTimesAlone(t *testing.T) {
 		// The major number of the replacement is not checked.
 		"replace example.com/x/v2 v2.2.3-0." + stamp + "-abcdefabcdef => example.com/y v2.2.3-0." + stamp + "-abcdefabcdef",
 		"replace example.com/x/v2 => example.com/x/v2 " + none,
+		"replace example.com/x " + none + " => ../local",
 		// A block with no line in it, and directives without versions.
 		"require ()\nrequire example.com/x " + next + "\n",
 		"go 1.27.4\n\ntoolchain go1.27.4\n\nrequire example.com/x " + next + "\n",
@@ -1834,6 +1862,8 @@ func TestTheScanLeavesModuleTimesAlone(t *testing.T) {
 		"example.com/x " + none + " deadbeef",
 		none + " example.com/x h1:Qw==",
 		"require example.com/x " + next,
+		// Four fields for strings.Fields: Go refuses the record.
+		"example.com/x\fextra " + none + " h1:Qw==",
 	}
 	modLeft := []string{
 		// A comment is no version field.
@@ -1883,6 +1913,10 @@ func TestTheScanLeavesModuleTimesAlone(t *testing.T) {
 		// that starts with the closing bracket and holds more: Go refuses both.
 		"retract [",
 		"require (\n) " + next + "\n",
+		// A directory written with a back slash: Go refuses it on a system
+		// whose separator is the slash, and the scan refuses it everywhere.
+		"replace example.com/x " + none + " => ..\\local",
+		"replace example.com/x " + none + " => \"..\\local\"",
 		// No pseudo-version by Go's rule, or no time.
 		"require example.com/x v0.1.2-" + stamp + "-abcdefabcdef",
 		"require example.com/x " + strings.Replace(next, stamp, "21001301"+"000000", 1),
@@ -1921,6 +1955,59 @@ func TestTheScanLeavesModuleTimesAlone(t *testing.T) {
 			if !unassignable(shape.digits, firstSafeYear) {
 				t.Errorf("case %d holds, at byte %d, a number the register could assign: give the case another time", i+1, offset)
 			}
+		}
+	}
+}
+
+// TestGoSumFieldsSplitAsGoDoes holds wordsOf to strings.Fields, with which
+// the Go command reads the fields of a line of go.sum: on every character
+// that is white space by Unicode's rule, alone and two together, on a byte
+// that is no character, and at both ends of the line.
+func TestGoSumFieldsSplitAsGoDoes(t *testing.T) {
+	spaces := []string{" ", "\t", "\v", "\f", "\r", "\u0085", "\u00a0", "\u1680", "\u2000", "\u200a", "\u2028", "\u2029", "\u202f", "\u205f", "\u3000"}
+	for _, a := range spaces {
+		for _, b := range append([]string{"", "\xff"}, spaces...) {
+			line := a + "example.com/x" + b + "v1.0.0" + a + "h1:Qw==" + b
+			want := strings.Fields(line)
+			words := wordsOf(line)
+			same := len(words) == len(want)
+			for i := 0; same && i < len(words); i++ {
+				w := words[i]
+				same = w.text == want[i] && line[w.at:w.at+len(w.text)] == w.text
+			}
+			if !same {
+				t.Errorf("the fields of a line with U+%04X and %q in it are not what strings.Fields reads", []rune(a)[0], b)
+			}
+		}
+	}
+}
+
+// TestOnlyARegularModuleFileLosesItsTime holds that the time of a
+// pseudo-version is left out of the text of a tracked regular file named
+// go.mod or go.sum, and out of the text of nothing else with such a name: a
+// symbolic link is read by the text it points to, as every link is.
+func TestOnlyARegularModuleFileLosesItsTime(t *testing.T) {
+	stamp, unreadable := "21000101"+"000000", strings.Repeat("x", 14)
+	line := "example.com/x v0.0.0-" + stamp + "-abcdefabcdef h1:Qw==\n"
+	masked := "example.com/x v0.0.0-" + unreadable + "-abcdefabcdef h1:Qw==\n"
+	for _, c := range []struct {
+		name string
+		path string
+		kind int
+		want string
+	}{
+		{"a regular file named go.sum", "go.sum", trackedRegular, masked},
+		{"a regular file named go.sum under a directory", "testdata/go.sum", trackedRegular, masked},
+		// A line of go.sum is no directive of go.mod: it is read as it is.
+		{"a regular file named go.mod", "go.mod", trackedRegular, line},
+		{"a regular file with another name", "go.sum.bak", trackedRegular, line},
+		{"a regular file under a directory named go.sum", "go.sum/x", trackedRegular, line},
+		{"a symbolic link named go.sum", "go.sum", trackedLink, line},
+		{"a tracked file named go.sum that is gone", "go.sum", trackedMissing, line},
+		{"a tracked thing named go.sum that is neither", "go.sum", trackedOther, line},
+	} {
+		if got := moduleText(c.path, c.kind, line); got != c.want {
+			t.Errorf("the time is not treated as it should be for %s", c.name)
 		}
 	}
 }
@@ -2202,12 +2289,14 @@ func linesOf(t *testing.T, path string) []string {
 // A planted repository: the inventory with one number and two derived values,
 // the one create case a derived value names, and files with planted cases.
 type planted struct {
-	root   string
-	files  []string // tracked, in the order git lists them
-	main   inventoryNumber
-	zeros  string
-	canary string // the text of docs/canary.md
-	goFile string // the text of zz.go
+	root    string
+	files   []string // tracked, in the order git lists them
+	main    inventoryNumber
+	zeros   string
+	canary  string // the text of docs/canary.md
+	goFile  string // the text of zz.go
+	shaped  string // a time of a pseudo-version with a number-shaped value in it
+	modLink string // the text of the symbolic link named go.mod
 }
 
 // place gives how the scan names a tracked file: by its number in the list,
@@ -2220,6 +2309,50 @@ func (p planted) place(path string) string {
 func (p planted) at(path, text string, offset int) string {
 	line, column := lineColumn(text, offset)
 	return fmt.Sprintf("%s:%d:%d", p.place(path), line, column)
+}
+
+// shapedTime gives a time of a pseudo-version with a number-shaped value in
+// it: from its third digit on, eleven digits are a number PHP makes of a
+// date of the 2090s, so it is one the register never assigns. The hour, the
+// minute and the second are made of that number's sequence and of its check
+// digits. Every other window of eleven digits of the version carries wrong
+// check digits on both bases: the other three of the time, and the four
+// that the zeros of v0.0.0 make with it. The dates of the 2090s are tried
+// in order until one gives such a time.
+func shapedTime(t *testing.T, kind int) string {
+	t.Helper()
+	for year := 2090; year < 2100; year++ {
+		for month := 1; month <= 12; month++ {
+			for day := 1; day <= 28; day++ {
+				birthday := fmt.Sprintf("%04d-%02d-%02d", year, month, day)
+				for hour := 0; hour < 24; hour++ {
+					for minute := 0; minute < 6; minute++ {
+						if hour == 0 && minute == 0 {
+							continue
+						}
+						num := phpCreate(birthday, hour*10+minute, kind)
+						if num[10] > '5' {
+							continue
+						}
+						candidate := fmt.Sprintf("%04d%02d%02d%02d%d", year, month, day, hour, minute) + num[9:11] + "0"
+						run := "000" + candidate
+						clear := true
+						for _, k := range []int{0, 1, 2, 3, 4, 6} {
+							clear = clear && !formed(run[k:k+11])
+						}
+						if !clear {
+							continue
+						}
+						if _, err := time.Parse("20060102150405", candidate); err == nil {
+							return candidate
+						}
+					}
+				}
+			}
+		}
+	}
+	t.Fatal("no time of a pseudo-version with a number-shaped value in it was found")
+	return ""
 }
 
 func plantRepository(t *testing.T) planted {
@@ -2281,6 +2414,11 @@ func plantRepository(t *testing.T) planted {
 	}, "\n")+"\n")
 	write("docs/"+keyMale+".md", "x "+p.zeros+" y\n")
 	write("go.sum", "example.com/x v0.1.2-20261204000000-abcdef012345 h1:QWERTYUIOPasdfghjklZXCvbnm0123456789ABCD=\n")
+	// A file named go.mod loses the time of a pseudo-version, and a symbolic
+	// link named go.mod does not.
+	p.shaped = shapedTime(t, main.Type)
+	p.modLink = "require example.com/x v0.0.0-" + p.shaped + "-abcdefabcdef"
+	write("go.mod", p.modLink+"\n")
 	// In Go code, a marker has authority as a line comment only, and it
 	// excuses no call that is written in a string.
 	p.goFile = write("zz.go", strings.Join([]string{
@@ -2297,6 +2435,10 @@ func plantRepository(t *testing.T) planted {
 		t.Fatalf("a symbolic link of the copy cannot be made: %s", errKind(err))
 	}
 	p.files = append(p.files, "docs/link")
+	if err := os.Symlink(p.modLink, filepath.Join(root, "docs", "go.mod")); err != nil {
+		t.Fatalf("a symbolic link of the copy cannot be made: %s", errKind(err))
+	}
+	p.files = append(p.files, "docs/go.mod")
 	slices.Sort(p.files)
 	for _, args := range [][]string{{"init", "-q"}, {"add", "-A"}} {
 		if err := exec.Command("git", append([]string{"-C", root}, args...)...).Run(); err != nil {
@@ -2352,6 +2494,7 @@ func TestTheScanReportsAPlaceAndACategoryOnly(t *testing.T) {
 		p.at(canary, p.canary, inCanary(marker, 0)) + ": " + noAuthority,
 		p.at(canary, p.canary, inCanary(marker, 1)) + ": " + noAuthority,
 		p.at("docs/link", "x"+p.zeros+"y", 1) + ": " + unlistedZeros,
+		p.at("docs/go.mod", p.modLink, strings.Index(p.modLink, p.shaped)+2) + ": holds a valid number for " + passed + ", and the inventory does not list it",
 		p.at("docs/"+keyMale+".md", "x "+p.zeros+" y\n", 2) + ": " + unlistedZeros,
 		p.place("docs/"+p.zeros+".md") + " (name, byte 5): " + unlistedZeros,
 		p.at(goFile, p.goFile, inGoFile(marker, 1)) + ": " + wrongCount,
