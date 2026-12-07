@@ -89,7 +89,7 @@ validation.
 
 ## `fmt` prints a `Number`, or a value that holds one, as bytes
 
-**Symptom.** `fmt` prints `%!p(rrn.Number={[56 51 …]})` or `{[56 51 …]}` for a `Number` given to
+**Symptom.** `fmt` prints `%!p(rrn.Number={[57 51 48 …]})` or `{[57 51 48 …]}` for a `Number` given to
 `%p`, or for a struct that holds one.
 
 **Cause.** `fmt` prints what the package's `String` and `Format` return only where it calls them.

@@ -8,8 +8,9 @@ PHP passes numbers around as strings, or as a `Rijksregisternummer` object whose
 returns the number. Go needs a value that cannot hold an invalid number, and has to choose what each
 of its text interfaces writes:
 
-- `String` and `GoString`, which `fmt` calls for `%v`, `%s` and `%#v`, and so every logger and error
-  message that formats a value;
+- `String`, `GoString` and `Format`: `fmt` asks `Format` for every verb it hands to the type, and
+  reaches `GoString` by no path while it is there, so every logger and error message that formats a
+  value gets what they return;
 - `MarshalText` for JSON and form data;
 - `driver.Valuer` for the database.
 

@@ -21,7 +21,8 @@ design is shared with laravel-rust-rijksregisternummer, which owns the test fixt
   `GoString`, `Format` and `LogValue` return `xx.xx.xx-xxx.xx` for a number, and an empty string
   for the zero value. So `fmt` prints that for a nonzero `Number` with every verb it hands to the
   type, and the built-in handlers of `log/slog` log it for a nonzero `Number` given as an
-  attribute (`redaction_test.go::TestFmtNeverPrintsANumber`, `TestSlogNeverLogsANumber`).
+  attribute (`redaction_test.go::TestEachPrintingMethodNeverGivesTheNumber`, `TestFmtNeverPrintsANumber`,
+  `TestSlogNeverLogsANumber`).
   `HumanFormat` and `Digits` give the number to code that asks for it. What `fmt` and `slog`
   write where they do not call those methods is no promise of the package: `redaction_test.go`
   pins how they treat a `Number` today, so that a change in Go is seen and the guide is read
