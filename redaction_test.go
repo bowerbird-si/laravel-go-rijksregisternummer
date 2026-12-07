@@ -15,10 +15,12 @@ import (
 )
 
 // The package promises one thing about printing: its own printing methods never
-// the number. String, GoString, Format and LogValue return xx.xx.xx-xxx.xx for
-// a number, so fmt prints that for a Number with every verb it hands to the
-// type, and slog's built-in handlers log it for a Number given as an
-// attribute. The first tests pin that.
+// give the number. String, GoString, Format and LogValue return xx.xx.xx-xxx.xx
+// for a number, so fmt prints that for a Number with every verb it hands to the
+// type, and slog's built-in handlers log it for a Number given as an attribute.
+// TestEachPrintingMethodNeverGivesTheNumber, TestFmtNeverPrintsANumber and
+// TestSlogNeverLogsANumber pin that. A failure prints what was looked for, never
+// what was got: a regression must not copy a number into a log.
 //
 // Beyond the promise, the later tests pin how fmt and slog treat a Number
 // today, so that a change in Go is seen and docs/security.md is read again.
@@ -74,6 +76,26 @@ func (r redacting) LogValue() slog.Value { return slog.StringValue(r.String()) }
 // are not among them.
 var handedVerbs = []string{
 	"%v", "%s", "%+v", "%#v", "%d", "%c", "%x", "%X", "%q", "%o", "%O", "%b", "%U", "%e", "%g", "%t", "%10v", "%-10d", "%!v",
+}
+
+// promisedVerbs are the verbs fmt hands to a type's Format method: every verb
+// of the package that takes an argument, with the flags, the width and the
+// precision, and two verbs that fit nothing. %T, %p and %w are not among
+// them. The two that fit nothing are put together at run time: go vet reads
+// a format string.
+var promisedVerbs = []string{
+	"%v", "%+v", "%-v", "%#v", "%5v", "%-5v", "%05v", "%.2v",
+	"%s", "%+s", "%5s", "%-5s",
+	"%x", "%+x", "% x", "%-x", "%05x", "%.2x", "%X", "%#X",
+	"%q", "%+q", "%#q", "%.2q",
+	"%d", "%+d", "%-d", "% d", "%5d", "%-5d", "%05d", "%.2d",
+	"%c", "%+c", "%5c", "%U", "%+U", "%#U", "%5U",
+	"%o", "%+o", "%#o", "%O", "%5o", "%b", "%+b", "%#b", "%5b",
+	"%e", "%+e", "%-e", "%5e", "%.2e", "%E", "%.2E",
+	"%f", "%+f", "%-f", "%5f", "%05f", "%.2f", "%F", "%.2F",
+	"%g", "%+g", "%.2g", "%G", "%.2G",
+	"%t", "%+t", "%5t",
+	"%" + "k", "%" + "µ",
 }
 
 // pointerVerbs are the verbs that print a pointer without a bad-verb
@@ -239,11 +261,82 @@ func TestFmtNeverPrintsANumber(t *testing.T) {
 		t.Error("fmt.Sprint of a struct with a Format method did not go through it")
 	}
 	if got := n.String(); got != "xx.xx.xx-xxx.xx" {
-		t.Errorf("String() = %q", got)
+		t.Error("String() is not the redacted form")
 	}
 	// The number is there for code that asks for it.
 	if n.Digits() != pick(t, keyMale).Value || n.HumanFormat() != human(n.Digits()) {
 		t.Error("HumanFormat or Digits is not what the inventory and the format give")
+	}
+}
+
+// TestEachPrintingMethodNeverGivesTheNumber calls each of the four methods
+// itself, and fmt and slog for one value only. The other tests look for the
+// digits in an output: a method can be wrong and leave the digits out all
+// the same, by writing something else; and a log record with more than one
+// value shows the mask whatever one attribute holds. fmt reaches GoString by
+// no path while Format is there.
+func TestEachPrintingMethodNeverGivesTheNumber(t *testing.T) {
+	const mask = "xx.xx.xx-xxx.xx"
+	n := aNumber(t)
+	var zero rrn.Number
+
+	for name, method := range map[string]func(rrn.Number) string{"String": rrn.Number.String, "GoString": rrn.Number.GoString} {
+		if got := method(n); got != mask {
+			t.Errorf("%s of a number is not the redacted form", name)
+		}
+		if got := method(zero); got != "" {
+			t.Errorf("%s of the zero value is not empty", name)
+		}
+	}
+	for _, c := range []struct {
+		name string
+		n    rrn.Number
+		want string
+	}{{"a number", n, mask}, {"the zero value", zero, ""}} {
+		v := c.n.LogValue()
+		if v.Kind() != slog.KindString || v.String() != c.want {
+			t.Errorf("LogValue of %s is not a string that holds what was looked for", c.name)
+		}
+	}
+	for _, verb := range promisedVerbs {
+		if got := fmt.Sprintf(verb, n); got != mask {
+			t.Errorf("fmt with a verb it hands to the type does not give the redacted form for a number")
+		}
+		if got := fmt.Sprintf(verb, &n); got != mask {
+			t.Errorf("fmt with a verb it hands to the type does not give the redacted form for a pointer to a number")
+		}
+		if got := fmt.Sprintf(verb, zero); got != "" {
+			t.Errorf("fmt with a verb it hands to the type does not give an empty string for the zero value")
+		}
+		if got := fmt.Sprintf(verb, &zero); got != "" {
+			t.Errorf("fmt with a verb it hands to the type does not give an empty string for a pointer to the zero value")
+		}
+	}
+	// One attribute in a record of its own, through each built-in handler:
+	// the attribute under its key, with the string as it is.
+	pZero := &zero
+	for name, v := range map[string]any{"a number": n, "a pointer to a number": &n} {
+		text, line := logged(t, v)
+		if !strings.HasSuffix(text, " v="+mask+"\n") || string(line["v"]) != `"`+mask+`"` {
+			t.Errorf("a built-in handler does not log %s as the redacted string, alone in a record", name)
+		}
+	}
+	for name, v := range map[string]any{"the zero value": zero, "a pointer to the zero value": pZero} {
+		text, line := logged(t, v)
+		if !strings.HasSuffix(text, " v=\"\"\n") || string(line["v"]) != `""` {
+			t.Errorf("a built-in handler does not log %s as an empty string, alone in a record", name)
+		}
+	}
+	// The methods that write the number on purpose: the human form, and
+	// nothing for the zero value.
+	if got, err := n.MarshalText(); err != nil || string(got) != n.HumanFormat() {
+		t.Error("MarshalText of a number is not the human form")
+	}
+	if got, err := zero.MarshalText(); err != nil || len(got) != 0 {
+		t.Error("MarshalText of the zero value is not empty")
+	}
+	if got, err := n.AppendText(nil); err != nil || string(got) != n.HumanFormat() {
+		t.Error("AppendText of a number is not the human form")
 	}
 }
 
@@ -355,7 +448,7 @@ func TestFmtPrintsRawBytesWhereItCannotReachTheNumber(t *testing.T) {
 	viaString := struct{ P *onlyString }{&onlyString{number: n}}
 	for _, verb := range []string{"%v", "%s", "%q"} {
 		if got := fmt.Sprintf(verb, viaString); !strings.Contains(got, n.String()) {
-			t.Errorf("with %q, a pointer to a struct with a String method gave %q, and not its string with the mask", verb, got)
+			t.Errorf("with %q, a pointer to a struct with a String method does not give its string with the mask", verb)
 		} else {
 			assertNoLeak(t, got, n)
 		}
@@ -407,7 +500,7 @@ func TestFmtDoesNotReachANumberBehindAnUnexportedField(t *testing.T) {
 		// Through an unexported embedded struct: the mask is there, and no
 		// digit is, with every verb.
 		if got := fmt.Sprintf(verb, struct{ exported }{e}); !strings.Contains(got, n.String()) {
-			t.Errorf("with %q, a Number behind an unexported embedded struct prints %q, and not its mask", verb, got)
+			t.Errorf("with %q, a Number behind an unexported embedded struct does not print its mask", verb)
 		} else {
 			assertNoLeak(t, got, n)
 		}
@@ -502,7 +595,7 @@ func TestSlogHandlersOfAValueWithAnUnexportedNumber(t *testing.T) {
 		text, line := logged(t, v)
 		assertRawBytes(t, text, n)
 		if got := string(line["v"]); got != "{}" {
-			t.Errorf("for %s: the JSON handler writes %s for the value, and not an empty object", name, got)
+			t.Errorf("for %s: the JSON handler does not write an empty object for the value", name)
 		}
 	}
 }
