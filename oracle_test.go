@@ -1,7 +1,10 @@
 package rrn_test
 
 import (
+	"fmt"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/bowerbird-si/laravel-go-rijksregisternummer"
 )
@@ -23,15 +26,13 @@ func atoi(d string) int {
 
 func two(n int) string { return string([]byte{'0' + byte(n/10%10), '0' + byte(n%10)}) }
 
-func three(n int) string {
-	return string([]byte{'0' + byte(n/100%10), '0' + byte(n/10%10), '0' + byte(n%10)})
-}
-
 // bornLater reports whether the check digits use the formula for a person born
 // in 2000 or later: 97 minus the remainder of the first nine digits plus
 // 2,000,000,000, modulo 97.
 func bornLater(d string) bool {
-	return atoi(d[9:11]) == 97-(atoi(d[0:9])+2_000_000_000)%97
+	base := uint32(atoi(d[0:9]))
+	check := uint32(atoi(d[9:11]))
+	return check == 97-(base+2_000_000_000)%97
 }
 
 func century(yy int, later bool) int {
@@ -176,17 +177,64 @@ func createError(isDate bool, year, month, day, sequence, kind int, monthUnknown
 	return nil
 }
 
-// createOracle is the number Create makes for inputs that pass createError.
-// An unknown year (0) uses the 1900 formula.
+// createOracle is what PHP's create makes of these inputs, whatever they
+// are. An unknown year (0) uses the 1900 formula.
 func createOracle(year, month, day, sequence, kind int, monthUnknown bool) string {
-	offset, _ := kindOffset(kind)
 	if monthUnknown {
 		month = 0
 	}
-	first := two(year%100) + two(month+offset) + two(day) + three(sequence)
-	base := atoi(first)
-	if year >= 2000 {
-		base += 2_000_000_000
+	return phpCreate(fmt.Sprintf("%04d-%02d-%02d", year, month, day), sequence, kind)
+}
+
+// phpInt is (int) on a piece of a string, as PHP reads it: a run of digits at
+// the start, with an optional sign; else 0.
+func phpInt(text string) int {
+	text = strings.TrimLeftFunc(text, unicode.IsSpace)
+	sign := 1
+	switch {
+	case strings.HasPrefix(text, "-"):
+		sign, text = -1, text[1:]
+	case strings.HasPrefix(text, "+"):
+		text = text[1:]
 	}
-	return first + two(97-base%97)
+	end := 0
+	for end < len(text) && isDigit(text[end]) {
+		end++
+	}
+	if end == 0 {
+		return 0
+	}
+	return sign * atoi(text[:end])
+}
+
+// padded writes n with zeros in front until it is width characters long.
+func padded(n, width int) string {
+	return fmt.Sprintf("%0*d", width, n)
+}
+
+// phpCreate is what PHP's RijksregisternummerHelper::create() returns for a
+// birthday, a sequence and a kind, as the fixtures' owner works it out. PHP
+// reads the birthday by character position: the year is the first four
+// characters, the month the sixth and seventh, the day the ninth and tenth.
+// The year digits of the number are the third and fourth character. The check
+// digits use the 1900 base, with 2,000,000 added for a year of 2000 or later,
+// and PHP makes a number of any sequence, of four digits too.
+func phpCreate(birthday string, sequence, kind int) string {
+	piece := func(from, to int) int {
+		if from >= len(birthday) {
+			return 0
+		}
+		if to > len(birthday) {
+			to = len(birthday)
+		}
+		return phpInt(birthday[from:to])
+	}
+	offset, _ := kindOffset(kind)
+	year, month, day := piece(0, 4), piece(5, 7)+offset, piece(8, 10)
+	number := (year%100)*10_000 + month*100 + day
+	if year >= 2000 {
+		number += 2_000_000
+	}
+	number = number*1_000 + sequence
+	return padded(piece(2, 4), 2) + padded(month, 2) + padded(day, 2) + padded(sequence, 3) + padded(97-number%97, 2)
 }

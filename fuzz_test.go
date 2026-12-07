@@ -15,10 +15,10 @@ import (
 // with each other, and no error names its input.
 //
 // The corpus is the fixtures' inventory, made of made-up numbers, and a few
-// shapes without a number. It holds nothing anybody could be assigned. A
-// number the fuzzing itself finds is never written to the repository: Go keeps
-// only inputs that fail, and under testdata/fuzz, where this test would
-// report them.
+// shapes without a number. It holds nothing anybody could be assigned. Go
+// writes an input that fails under testdata/fuzz, in the working tree. Such
+// a file may hold a number: it gets a privacy review before it is committed,
+// and the repository's scan (synthetic_test.go) reads it once it is tracked.
 func FuzzParse(f *testing.F) {
 	for _, text := range inventoryValues(f) {
 		f.Add(text)

@@ -550,7 +550,7 @@ func TestSQL(t *testing.T) {
 		t.Errorf("Scan(nil) = %s, %v, want the zero value", got.Digits(), err)
 	}
 	// An empty column never turns into NULL by a read and a write.
-	for _, src := range []any{"", []byte{}, []byte(nil), "   ", wrongCheck(d), 12345678901, true} {
+	for _, src := range []any{"", []byte{}, []byte(nil), "   ", wrongCheck(d), 123456789, true} {
 		keep := n
 		if err := keep.Scan(src); err == nil {
 			t.Errorf("Scan(%#v) succeeded", src)
