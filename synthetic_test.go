@@ -1853,11 +1853,11 @@ var closing = map[token.Token]token.Token{
 	token.RBRACE: token.LBRACE,
 }
 
-// finish ends a list that was read whole. A last segment without a token is
-// dropped when the comma before it separates it from an argument: nothing or
-// only a comment follows the comma Go allows after the last argument. The
-// sole segment of a call without arguments is kept. Then a segment that is
-// left without a token is an argument missing.
+// finish ends a list that was read whole. If a comma started the last
+// segment and it holds no token, it is dropped: it is what stands after the
+// comma Go allows after the last argument, or only that comma, whatever
+// stands before the comma. A sole segment is kept, as no comma started it.
+// Then a segment that is left without a token is an argument missing.
 func (l *callList) finish() {
 	if last := len(l.args) - 1; last > 0 && !l.written[last] {
 		l.args, l.written = l.args[:last], l.written[:last]
@@ -1915,9 +1915,14 @@ func readCall(source string, at int) (list callList, end int, ok bool) {
 					list.refused = true
 				}
 			case token.INC, token.DEC:
-				// Go has no operand for ++ and -- among the arguments of a
+				// Go writes ++ and -- as statements of their own, and an
+				// argument must be an expression: among the arguments of a
 				// call, outside every parenthesis, bracket and brace of an
-				// argument. Inside a function's body they are statements.
+				// argument, Go refuses them, an operand before them or not.
+				// Deeper in, the scan does not tell a statement from what is
+				// not one: the list is not refused for them, and a call Go
+				// refuses there counts, as any does whose argument is not
+				// read whole.
 				if len(open) == 1 {
 					list.refused = true
 				}
@@ -2676,6 +2681,11 @@ func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 		// one too many, or a token Go does not read.
 		{"rrn.Born" + "On(2093, 11, 18,,)", ""},
 		{"rrn.Born" + "Unknown(99,,)", ""},
+		{"rrn.Born" + "Unknown(82,,)", ""}, // the last empty segment is dropped; the one before it is an argument missing
+		{"rrn.Born" + "On(2093, 9,,)", ""},
+		{"rrn.Born" + "Unknown()", ""}, // no argument: Go refuses the call
+		{"rrn.Born" + "On()", ""},
+		{"rrn.Born" + "InYear()", ""},
 		{"rrn.Born" + "On(2093, 9)", ""},
 		{"rrn.Born" + "On(2093, 9, 17, 5)", ""},
 		{"rrn.Born" + "InYear(2093,)", ""},
@@ -2707,6 +2717,7 @@ func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 		// A comment after the comma that ends the arguments.
 		{"rrn.Born" + "On(2092, 4, 23, /* end */)", before2094},
 		{"rrn.Born" + "On(2092, 4, 23, // end\n)", before2094},
+		{"rrn.Born" + "Unknown(82, /* end */)", unknown},
 		{"rrn.Born" + "Unknown(/* none */)", ""}, // no argument: Go refuses the call
 		{"rrn.Born" + "On(2093, /* c */, 17)", ""},
 		// A semicolon inside an argument is Go's; one between the arguments
@@ -2736,11 +2747,14 @@ func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 		// ends a statement there, and Go refuses the call.
 		{"rrn.Born" + "On(2093, 9 // c\n, 17)", ""},
 		// Signs are tokens of their own: each minus turns the sign, and a plus
-		// keeps it. The operators Go writes with two of them, -- and ++, have
-		// no operand among the arguments of a call, outside every parenthesis,
-		// bracket and brace of an argument: Go refuses the call. Inside a
-		// function's body they are statements: Go accepts the call, and it
-		// counts, its day taken for one the port accepts.
+		// keeps it. Go writes -- and ++ as statements of their own, and an
+		// argument must be an expression: among the arguments of a call,
+		// outside every parenthesis, bracket and brace of an argument, Go
+		// refuses them, an operand before them or not. Deeper in, the scan
+		// does not tell a statement from what is not one: a call whose
+		// argument holds a function's body with such a statement counts, and
+		// so does one Go refuses, as `return nums[0]++` in a body, or
+		// `(nums[0]--)`.
 		{"rrn.Born" + "On(2093, - -1, 17)", before2094}, // January the 17th
 		{"rrn.Born" + "On(2093, + +1, 17)", before2094}, // January the 17th
 		{"rrn.Born" + "On(2093, - +1, 17)", ""},         // -1: a month below 1
@@ -2749,13 +2763,28 @@ func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 		{"rrn.Born" + "On(2093, ++9, 17)", ""},
 		{"rrn.Born" + "On(2093, 9, 17--)", ""},
 		{"rrn.Born" + "On(2093, 9, days[17]--)", ""},
+		{"rrn.Born" + "On(2093, 4, nums[0]--)", ""},
+		{"rrn.Born" + "On(2093, 4, nums[0], --)", ""},
+		{"rrn.Born" + "On(2093, ++, 23)", ""},
 		{"rrn.Born" + "On(2093, 4, func() int { d := 22; d++; return d }())", before2094},
 		{"rrn.Born" + "InYear(2093, func() int { d := 24; d--; return d }())", before2094},
 		{"rrn.Born" + "On(2093, time.April, func() int { d := 30; d--; return d }())", before2094},
 		{"rrn.Born" + "On(2093, 4, func() int { d := 23; for i := 0; i < 1; i++ { d = 17 }; return d }())", before2094},
 		{"rrn.Born" + "On(2093, 4, func(d int) int { d--; if d > 0 { return d }; return d + 1 }(24))", before2094},
+		{"rrn.Born" + "On(2093, func() time.Month { m := time.March; m++; return m }(), 23)", before2094},
+		{"rrn.Born" + "On(2093, 4, (func(d int) int { { d++ }; return d })(22))", before2094},
+		{"rrn.Born" + "On(2093, 4, []int{func() int { d := 22; d++; return d }()}[0])", before2094},
+		{"rrn.Born" + "On(2093, 4, []int{23}[func() int { i := -1; i++; return i }()])", before2094},
+		{"rrn.Born" + "On(2093, 4, len(\"++--\") + 19)", before2094},   // the operators in a string are no tokens
+		{"rrn.Born" + "On(2093, 4 /* -- */, 23 /* ++ */)", before2094}, // nor in a comment
+		{"rrn.Born" + "On(2093, 4, func() int { d := 23; return func() int { d--; return d }() }())", before2094},
 		{"rrn.Born" + "Unknown(func() int { d := 22; d++; return d }())", unknown},
-		{"rrn.Born" + "On(2093, 4, 23, func() { d++ }())", ""}, // four arguments: no call
+		{"rrn.Born" + "On(2093, 4, 23, func() int { d := 23; d++; return d }())", ""}, // four arguments: no call
+		// A statement where a value is needed: Go refuses the call, and the
+		// scan counts it, as it counts any argument it does not read whole.
+		{"rrn.Born" + "On(2093, 4, func() int { return nums[0]++ }())", before2094},
+		{"rrn.Born" + "On(2093, 4, (nums[0]--))", before2094},
+		{"rrn.Born" + "On(2093, 4, []int{nums[0]++}[0])", before2094},
 		// An expression that starts with a number the port refuses is no
 		// number the scan knows, and counts.
 		{"rrn.Born" + "On(2093, 13 + m, 17)", before2094},
