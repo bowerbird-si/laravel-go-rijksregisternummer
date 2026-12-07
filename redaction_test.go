@@ -81,8 +81,7 @@ var handedVerbs = []string{
 // promisedVerbs are spellings of the verbs fmt hands to a type's Format
 // method: every verb of the package that takes an argument, with flags, a
 // width and a precision on some, and two verbs that fit nothing. %T, %p
-// and %w are not among them. promisedFormats has many more. The verbs that
-// fit nothing are put together at run time: go vet reads a format string.
+// and %w are not among them. promisedFormats has many more.
 var promisedVerbs = []string{
 	"%v", "%+v", "%-v", "%#v", "%5v", "%-5v", "%05v", "%.2v",
 	"%s", "%+s", "%5s", "%-5s",
@@ -95,14 +94,13 @@ var promisedVerbs = []string{
 	"%f", "%+f", "%-f", "%5f", "%05f", "%.2f", "%F", "%.2F",
 	"%g", "%+g", "%.2g", "%G", "%.2G",
 	"%t", "%+t", "%5t",
-	"%" + "k", "%" + "µ",
+	"%k", "%µ",
 }
 
 // promisedFormats are many spellings of the verbs fmt hands to a type's
-// Format method: each letter but T, p and w, and three verbs of other
-// scripts, behind every pair of flags at most, with a width and a
-// precision or without, 4,992 of them. They are put together at run time:
-// go vet reads a format string.
+// Format method: each letter but T, p and w, and three verbs that are not
+// ASCII, µ, é and 日, behind every pair of flags at most, with a width and
+// a precision or without, 4,992 of them. A loop makes them.
 func promisedFormats() []string {
 	var verbs []rune
 	for letter := rune('a'); letter <= 'z'; letter++ {
