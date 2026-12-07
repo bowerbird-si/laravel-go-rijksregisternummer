@@ -66,12 +66,12 @@ import (
 //     code, not as text in a string, and its count must be the number of calls
 //     on its line. In a file that is not Go it has no authority, and the
 //     text a symbolic link points to is not Go code, whatever the link's
-//     name. In a test file every call counts. In any other file, a guide or
-//     the README, a Go call counts when all its arguments are literals, and
-//     PHP's create counts with a date literal: what it flags there is judged
-//     from the inputs, as PHP would read them and by the owner's rule, with
-//     the kind the call writes or PHP's default, without a number being
-//     worked out.
+//     name. In a test file every call counts, as long as no parenthesis
+//     stands among its arguments. In any other file, a guide or the README,
+//     a Go call counts when all its arguments are literals, and PHP's create
+//     counts with a date literal: what it flags there is judged from the
+//     inputs, as PHP would read them and by the owner's rule, with the kind
+//     the call writes or PHP's default, without a number being worked out.
 //
 // A number-shaped value is 11 digits in a row, the yy.mm.dd-nnn.cc form, or,
 // inside a longer run, 11 digits with the check digits the format computes;
@@ -1309,27 +1309,32 @@ func rangeStart(r rune) rune {
 	return r
 }
 
-// docMonth is a month written as a literal: a number, or the name Go's time
-// package gives it, with time. before it or without.
-const docMonth = `(?:[0-9]+|(?:time\.)?(?:January|February|March|April|May|June|July|August|September|October|November|December))`
+// docMonth is a month written as a literal in a guide: a number in decimal
+// digits or in hexadecimal, or the name Go's time package gives it, with
+// time. before it or without.
+const docMonth = `(?:0[xX][0-9A-Fa-f]+|[0-9]+|(?:time\.)?(?:January|February|March|April|May|June|July|August|September|October|November|December))`
 
 var (
 	// The name of a call and its opening parenthesis may have blanks between
 	// them: Go and PHP read a call that is written so.
 	//
 	// In a test file, every call that builds a birthday counts, whatever its
-	// other arguments are.
+	// other arguments are, as long as no parenthesis stands among them. The
+	// year must be written in decimal digits.
 	testBorn       = regexp.MustCompile(`\bBorn(On|InYear)[ \t]*\(\s*([0-9]+)\s*,\s*([^()]*?)\s*\)`)
 	testBornUnkown = regexp.MustCompile(`\bBornUnknown[ \t]*\(\s*([^()]*?)\s*\)`)
 	// In any other file, a Go call counts when every argument is a literal:
-	// an example that makes a number, with the month as a number or as the
-	// name of a month. Prose that names the functions, with a parameter or a
-	// variable in the place of an argument, is not one.
+	// an example that makes a number, with the year and the day in decimal
+	// digits and the month as a number or as the name of a month. Prose that
+	// names the functions, with a parameter or a variable in the place of an
+	// argument, is not one.
 	docBornOn      = regexp.MustCompile(`\bBornOn[ \t]*\(\s*([0-9]+)\s*,\s*(` + docMonth + `)\s*,\s*([0-9]+)\s*\)`)
 	docBornInYear  = regexp.MustCompile(`\bBornInYear[ \t]*\(\s*([0-9]+)\s*,\s*([0-9]+)\s*\)`)
 	docBornUnknown = regexp.MustCompile(`\bBornUnknown[ \t]*\(\s*[0-9]+\s*\)`)
 	// PHP's create, with a date literal and, when written, a sequence and a
-	// type: the type as the text up to the next comma or the closing bracket.
+	// type: the type as the text up to the next comma or parenthesis, an
+	// opening one included. A type that is a call or a bracketed name is cut
+	// there, and so leaves the kind open.
 	phpCreateCall = regexp.MustCompile(`\bcreate[ \t]*\(\s*['"]([0-9]{4})-([0-9]{2})-([0-9]{2})['"]\s*(?:,\s*(-?[0-9]+))?(?:\s*,\s*([^(),]*))?`)
 )
 
@@ -1347,9 +1352,10 @@ type birthdayProblem struct {
 // calendar and a date that does not exist are refused by the port, so they
 // make no number.
 //
-// In a test file every call counts. In any other file, a Go call counts when
-// all its arguments are literals, and PHP's create counts with a date
-// literal: what it flags there is decided by phpCategory, from the inputs.
+// In a test file every call counts, as long as no parenthesis stands among
+// its arguments. In any other file, a Go call counts when all its arguments
+// are literals, and PHP's create counts with a date literal: what it flags
+// there is decided by phpCategory, from the inputs.
 func birthdayProblems(source string, testFile bool, firstSafe int) map[int]birthdayProblem {
 	found := map[int]birthdayProblem{}
 	before := fmt.Sprintf("is a birthday built from a date before %d, which the register assigns numbers for", firstSafe)
@@ -1371,6 +1377,13 @@ func birthdayProblems(source string, testFile bool, firstSafe int) map[int]birth
 		token = strings.TrimPrefix(strings.TrimSpace(token), "time.")
 		if n := literal(token); n >= 0 {
 			return n
+		}
+		// A number in hexadecimal, as Go writes it.
+		if strings.HasPrefix(token, "0x") || strings.HasPrefix(token, "0X") {
+			if n, err := strconv.ParseUint(token[2:], 16, 32); err == nil {
+				return int(n)
+			}
+			return -1
 		}
 		for m := 1; m <= 12; m++ {
 			if time.Month(m).String() == token {
@@ -2251,6 +2264,11 @@ func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 		{"rrn.Born" + "On(2093, monthVar, 17)", ""},
 		{"rrn.Born" + "On(2093, time.Month(9), 17)", ""},
 		{"rrn.Born" + "On(2093, Septembr, 17)", ""},
+		// A month in hexadecimal: a number, as Go writes it.
+		{"rrn.Born" + "On(2093, 0x9, 17)", before2094},
+		{"rrn.Born" + "On(2093, 0X09, 17)", before2094},
+		{"rrn.Born" + "On(2093, 0x13, 17)", ""}, // 19: a month outside the calendar
+		{"rrn.Born" + "On(2093, 0x11, 17)", ""}, // 17, not November: a month outside the calendar
 	} {
 		got := birthdayProblems(c.call, false, 2094)
 		gotCategory := ""
@@ -2280,6 +2298,8 @@ func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 		{"rrn.Born" + "On (2093, m, d)", before2094},                // blanks before the parenthesis
 		{"rrn.Born" + "On(2093, monthVar, 17)", before2094},         // a month that is no literal counts here
 		{"rrn.Born" + "Unknown (" + main.Value[4:6] + ")", unknown}, // blanks there too
+		{"rrn.Born" + "On(2093, 0x9, 17)", before2094},              // a month in hexadecimal
+		{"rrn.Born" + "On(2093, time.Month(9), 17)", ""},            // a parenthesis among the arguments: the call is not read
 	} {
 		got := birthdayProblems(c.call, true, 2094)
 		gotCategory := ""
