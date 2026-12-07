@@ -449,10 +449,18 @@ func TestSlogHandlersOfAValueWithAnUnexportedNumber(t *testing.T) {
 	}
 }
 
-// TestSlogHandlersWriteWhatAMethodOfTheValueSays pins the two other cases the
+// jsonError is an error that marshals to JSON of its own.
+type jsonError struct{ number rrn.Number }
+
+func (e jsonError) Error() string { return "fixture error" }
+
+func (e jsonError) MarshalJSON() ([]byte, error) { return []byte(`{"ok":true}`), nil }
+
+// TestSlogHandlersWriteWhatAMethodOfTheValueSays pins the other cases the
 // guide names: the text handler writes the text of a TextMarshaler before it
-// formats the value, and the JSON handler writes an error's message. Neither
-// shows the Number.
+// formats the value; both handlers write an error's message; and the JSON
+// handler writes an error's own JSON when it has a MarshalJSON method. None
+// of them shows the Number.
 func TestSlogHandlersWriteWhatAMethodOfTheValueSays(t *testing.T) {
 	n := aNumber(t)
 	text, line := logged(t, textMarshaling{Number: n})
@@ -463,6 +471,11 @@ func TestSlogHandlersWriteWhatAMethodOfTheValueSays(t *testing.T) {
 	text, line = logged(t, holdsError{number: n})
 	if !strings.Contains(text, `v="fixture error"`) || string(line["v"]) != `"fixture error"` {
 		t.Error("the handlers no longer write an error's message: the guide's description is out of date")
+	}
+	assertNoLeak(t, text+" "+attributes(line), n)
+	text, line = logged(t, jsonError{number: n})
+	if !strings.Contains(text, `v="fixture error"`) || string(line["v"]) != `{"ok":true}` {
+		t.Error("the handlers no longer write an error with a MarshalJSON method as the guide says: its message on the text line, and its JSON on the JSON line")
 	}
 	assertNoLeak(t, text+" "+attributes(line), n)
 }
