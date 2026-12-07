@@ -1378,12 +1378,15 @@ func birthdayProblems(source string, testFile bool, firstSafe int) map[int]birth
 		if n := literal(token); n >= 0 {
 			return n
 		}
-		// A number in hexadecimal, as Go writes it.
+		// A number in hexadecimal, as Go writes it. One outside 1 to 12 is a
+		// month outside the calendar, as it is for the port: a number too large
+		// for 32 bits too.
 		if strings.HasPrefix(token, "0x") || strings.HasPrefix(token, "0X") {
-			if n, err := strconv.ParseUint(token[2:], 16, 32); err == nil {
-				return int(n)
+			n, err := strconv.ParseUint(token[2:], 16, 32)
+			if err != nil || n > 12 {
+				return 1 << 20
 			}
-			return -1
+			return int(n)
 		}
 		for m := 1; m <= 12; m++ {
 			if time.Month(m).String() == token {
@@ -2267,8 +2270,9 @@ func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 		// A month in hexadecimal: a number, as Go writes it.
 		{"rrn.Born" + "On(2093, 0x9, 17)", before2094},
 		{"rrn.Born" + "On(2093, 0X09, 17)", before2094},
-		{"rrn.Born" + "On(2093, 0x13, 17)", ""}, // 19: a month outside the calendar
-		{"rrn.Born" + "On(2093, 0x11, 17)", ""}, // 17, not November: a month outside the calendar
+		{"rrn.Born" + "On(2093, 0x13, 17)", ""},        // 19: a month outside the calendar
+		{"rrn.Born" + "On(2093, 0x11, 17)", ""},        // 17, not November: a month outside the calendar
+		{"rrn.Born" + "On(2093, 0x100000000, 17)", ""}, // too large for 32 bits: a month outside the calendar
 	} {
 		got := birthdayProblems(c.call, false, 2094)
 		gotCategory := ""
@@ -2300,6 +2304,7 @@ func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 		{"rrn.Born" + "Unknown (" + main.Value[4:6] + ")", unknown}, // blanks there too
 		{"rrn.Born" + "On(2093, 0x9, 17)", before2094},              // a month in hexadecimal
 		{"rrn.Born" + "On(2093, time.Month(9), 17)", ""},            // a parenthesis among the arguments: the call is not read
+		{"rrn.Born" + "On(2093, 0x100000000, 17)", ""},              // too large for 32 bits: a month outside the calendar
 	} {
 		got := birthdayProblems(c.call, true, 2094)
 		gotCategory := ""
