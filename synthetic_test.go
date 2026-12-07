@@ -1310,9 +1310,9 @@ func rangeStart(r rune) rune {
 }
 
 // docMonth is a month written as a literal in a guide: a number in decimal
-// digits or in hexadecimal, or the name Go's time package gives it, with
-// time. before it or without.
-const docMonth = `(?:0[xX][0-9A-Fa-f]+|[0-9]+|(?:time\.)?(?:January|February|March|April|May|June|July|August|September|October|November|December))`
+// digits, a number in hexadecimal with its underscores, or the name Go's
+// time package gives it, with time. before it or without.
+const docMonth = `(?:0[xX][0-9A-Fa-f](?:_?[0-9A-Fa-f])*|[0-9]+|(?:time\.)?(?:January|February|March|April|May|June|July|August|September|October|November|December))`
 
 var (
 	// The name of a call and its opening parenthesis may have blanks between
@@ -1378,11 +1378,15 @@ func birthdayProblems(source string, testFile bool, firstSafe int) map[int]birth
 		if n := literal(token); n >= 0 {
 			return n
 		}
-		// A number in hexadecimal, as Go writes it. One outside 1 to 12 is a
-		// month outside the calendar, as it is for the port: a number too large
-		// for 32 bits too.
+		// A number in hexadecimal, as Go writes it, with its underscores. One
+		// outside 1 to 12 is a month outside the calendar, as it is for the
+		// port: one too large for 64 bits too. A text that is no such number is
+		// an expression, and stays unknown.
 		if strings.HasPrefix(token, "0x") || strings.HasPrefix(token, "0X") {
-			n, err := strconv.ParseUint(token[2:], 16, 32)
+			n, err := strconv.ParseUint(token, 0, 64)
+			if errors.Is(err, strconv.ErrSyntax) {
+				return -1
+			}
 			if err != nil || n > 12 {
 				return 1 << 20
 			}
@@ -1396,7 +1400,9 @@ func birthdayProblems(source string, testFile bool, firstSafe int) map[int]birth
 		return -1
 	}
 	// makesANumber says whether the port makes a number of this birthday. An
-	// argument written as -1 is not a literal, and is assumed to be accepted.
+	// argument written as -1 is not a literal, and is assumed to be accepted,
+	// unless another argument makes the port refuse the birthday whatever it
+	// is: a month outside the calendar, or a day no month has.
 	makesANumber := func(kind string, year, month, day int) bool {
 		switch {
 		case year == 0:
@@ -1405,10 +1411,12 @@ func birthdayProblems(source string, testFile bool, firstSafe int) map[int]birth
 			return false
 		case kind == "InYear":
 			return day < 0 || day >= 0 && day <= 99
+		case month >= 0 && (month < 1 || month > 12):
+			return false
+		case day > 31:
+			return false
 		case month < 0, day < 0:
 			return true
-		case month < 1 || month > 12:
-			return false
 		}
 		return realDate(year, month, day)
 	}
@@ -2270,9 +2278,12 @@ func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 		// A month in hexadecimal: a number, as Go writes it.
 		{"rrn.Born" + "On(2093, 0x9, 17)", before2094},
 		{"rrn.Born" + "On(2093, 0X09, 17)", before2094},
-		{"rrn.Born" + "On(2093, 0x13, 17)", ""},        // 19: a month outside the calendar
-		{"rrn.Born" + "On(2093, 0x11, 17)", ""},        // 17, not November: a month outside the calendar
-		{"rrn.Born" + "On(2093, 0x100000000, 17)", ""}, // too large for 32 bits: a month outside the calendar
+		{"rrn.Born" + "On(2093, 0x13, 17)", ""},                // 19: a month outside the calendar
+		{"rrn.Born" + "On(2093, 0x11, 17)", ""},                // 17, not November: a month outside the calendar
+		{"rrn.Born" + "On(2093, 0x100000000, 17)", ""},         // 4294967296: a month outside the calendar
+		{"rrn.Born" + "On(2093, 0x0_9, 17)", before2094},       // with an underscore, as Go writes a number
+		{"rrn.Born" + "On(2093, 0x1_3, 17)", ""},               // 19 with an underscore: a month outside the calendar
+		{"rrn.Born" + "On(2093, 0x10000000000000000, 17)", ""}, // too large for 64 bits: a month outside the calendar
 	} {
 		got := birthdayProblems(c.call, false, 2094)
 		gotCategory := ""
@@ -2304,7 +2315,13 @@ func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 		{"rrn.Born" + "Unknown (" + main.Value[4:6] + ")", unknown}, // blanks there too
 		{"rrn.Born" + "On(2093, 0x9, 17)", before2094},              // a month in hexadecimal
 		{"rrn.Born" + "On(2093, time.Month(9), 17)", ""},            // a parenthesis among the arguments: the call is not read
-		{"rrn.Born" + "On(2093, 0x100000000, 17)", ""},              // too large for 32 bits: a month outside the calendar
+		{"rrn.Born" + "On(2093, 0x100000000, 17)", ""},              // 4294967296: a month outside the calendar
+		{"rrn.Born" + "On(2093, 0x1 + 8, 17)", before2094},          // an expression: it counts here
+		{"rrn.Born" + "On(2093, 0x0_9, 17)", before2094},            // with an underscore, as Go writes a number
+		{"rrn.Born" + "On(2093, 0x1_3, 17)", ""},                    // 19 with an underscore: a month outside the calendar
+		{"rrn.Born" + "On(2093, 0x10000000000000000, 17)", ""},      // too large for 64 bits: a month outside the calendar
+		{"rrn.Born" + "On(2093, 0x100000000, day)", ""},             // a month outside the calendar, whatever the day is
+		{"rrn.Born" + "On(2093, m, 32)", ""},                        // a day no month has, whatever the month is
 	} {
 		got := birthdayProblems(c.call, true, 2094)
 		gotCategory := ""
