@@ -75,7 +75,8 @@ import (
 //     digit or with a sign and a digit; an argument that is no literal is
 //     taken for a value the port accepts. A list is no call that Go refuses
 //     for what its scanner sees: a token Go does not read, a semicolon
-//     between the arguments, the operators ++ and --, a delimiter left open
+//     between the arguments, the operators ++ and -- outside every
+//     parenthesis, bracket and brace of an argument, a delimiter left open
 //     or closed by another, an argument missing or one too many. An
 //     argument that is no whole expression is not seen as such, and counts.
 //     In any other file, a guide or the README, a Go call counts when all
@@ -1744,15 +1745,16 @@ type arg struct {
 // out, wherever it stands. A literal that fills the text is a number in the
 // base its spelling gives it: 014 is 12, and 0x_9 is 9. A text that is no
 // such literal, an expression or a name, is unknown. A text that starts like
-// one and is none, 08 or 0x, or one too large for an int64 with its sign,
-// makes no number: Go refuses the file.
+// one and is none, 08 or 0x, one too large for an int64 with its sign, or
+// one that ends in a comment that is not terminated, makes no number: Go
+// refuses the file.
 func intLiteral(text string) arg {
 	refused := false
 	var s scanner.Scanner
 	s.Init(token.NewFileSet().AddFile("", -1, len(text)), []byte(text), func(token.Position, string) { refused = true }, 0)
 	negative := false
 	_, tok, lit := s.Scan()
-	// A sign is a token of its own, and a second one negates again.
+	// A sign is a token of its own: a minus turns the sign, and a plus keeps it.
 	for tok == token.SUB || tok == token.ADD {
 		negative = negative != (tok == token.SUB)
 		_, tok, lit = s.Scan()
@@ -1801,8 +1803,13 @@ func number(lit string, negative, refused bool) arg {
 }
 
 // argumentTokens is what Go's scanner reads in an argument, comments left
-// out: the literal of a name or a number, and the sign of each other token.
-// The semicolon Go puts after the last token of a text is not one.
+// out. A name, a number, a string or a rune is its spelling as the scanner
+// reads it, a string's and a rune's with their quotes; every other token is
+// its symbol. Every semicolon Go puts in itself is left out, wherever it
+// stands: at the end, and between the statements of a function's body. One
+// that is written stays. So the tokens do not say where a line ends: time, a
+// newline and .April read like time., a newline and April. It is readCall
+// that refuses the first, as Go does.
 func argumentTokens(text string) []string {
 	file := token.NewFileSet().AddFile("", -1, len(text))
 	var s scanner.Scanner
@@ -1834,8 +1841,8 @@ type callList struct {
 	written []bool
 	// refused says Go refuses the list for what its scanner sees: a token it
 	// does not read, a semicolon between the arguments, the operators ++ and
-	// --, a delimiter left open or closed by another kind, or an argument
-	// missing.
+	// -- outside every parenthesis, bracket and brace of an argument, a
+	// delimiter left open or closed by another kind, or an argument missing.
 	refused bool
 }
 
@@ -1846,9 +1853,11 @@ var closing = map[token.Token]token.Token{
 	token.RBRACE: token.LBRACE,
 }
 
-// finish ends a list that was read whole: a last argument without a token
-// is the comma Go allows after the last argument, and any other without a
-// token is an argument missing.
+// finish ends a list that was read whole. A last segment without a token is
+// dropped when the comma before it separates it from an argument: nothing or
+// only a comment follows the comma Go allows after the last argument. The
+// sole segment of a call without arguments is kept. Then a segment that is
+// left without a token is an argument missing.
 func (l *callList) finish() {
 	if last := len(l.args) - 1; last > 0 && !l.written[last] {
 		l.args, l.written = l.args[:last], l.written[:last]
@@ -1906,8 +1915,12 @@ func readCall(source string, at int) (list callList, end int, ok bool) {
 					list.refused = true
 				}
 			case token.INC, token.DEC:
-				// Go has no operand for ++ and -- in an argument list.
-				list.refused = true
+				// Go has no operand for ++ and -- among the arguments of a
+				// call, outside every parenthesis, bracket and brace of an
+				// argument. Inside a function's body they are statements.
+				if len(open) == 1 {
+					list.refused = true
+				}
 			}
 		}
 	}
@@ -2722,14 +2735,27 @@ func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 		// A line comment after an argument and before its comma: the newline
 		// ends a statement there, and Go refuses the call.
 		{"rrn.Born" + "On(2093, 9 // c\n, 17)", ""},
-		// Signs are tokens of their own: a second one negates again. The
-		// operators Go writes with two of them, -- and ++, have no operand
-		// in an argument list: Go refuses the call.
+		// Signs are tokens of their own: each minus turns the sign, and a plus
+		// keeps it. The operators Go writes with two of them, -- and ++, have
+		// no operand among the arguments of a call, outside every parenthesis,
+		// bracket and brace of an argument: Go refuses the call. Inside a
+		// function's body they are statements: Go accepts the call, and it
+		// counts, its day taken for one the port accepts.
 		{"rrn.Born" + "On(2093, - -1, 17)", before2094}, // January the 17th
+		{"rrn.Born" + "On(2093, + +1, 17)", before2094}, // January the 17th
+		{"rrn.Born" + "On(2093, - +1, 17)", ""},         // -1: a month below 1
 		{"rrn.Born" + "On(2093, --1, 17)", ""},
 		{"rrn.Born" + "On(2093, ---1, 17)", ""},
 		{"rrn.Born" + "On(2093, ++9, 17)", ""},
 		{"rrn.Born" + "On(2093, 9, 17--)", ""},
+		{"rrn.Born" + "On(2093, 9, days[17]--)", ""},
+		{"rrn.Born" + "On(2093, 4, func() int { d := 22; d++; return d }())", before2094},
+		{"rrn.Born" + "InYear(2093, func() int { d := 24; d--; return d }())", before2094},
+		{"rrn.Born" + "On(2093, time.April, func() int { d := 30; d--; return d }())", before2094},
+		{"rrn.Born" + "On(2093, 4, func() int { d := 23; for i := 0; i < 1; i++ { d = 17 }; return d }())", before2094},
+		{"rrn.Born" + "On(2093, 4, func(d int) int { d--; if d > 0 { return d }; return d + 1 }(24))", before2094},
+		{"rrn.Born" + "Unknown(func() int { d := 22; d++; return d }())", unknown},
+		{"rrn.Born" + "On(2093, 4, 23, func() { d++ }())", ""}, // four arguments: no call
 		// An expression that starts with a number the port refuses is no
 		// number the scan knows, and counts.
 		{"rrn.Born" + "On(2093, 13 + m, 17)", before2094},
@@ -2858,6 +2884,8 @@ func TestANumberIsReadAsGoReadsIt(t *testing.T) {
 		{"-9", arg{value: -9, kind: argNumber}},
 		{"- -9", arg{value: 9, kind: argNumber}},
 		{"+-9", arg{value: -9, kind: argNumber}},
+		{"- +9", arg{value: -9, kind: argNumber}},
+		{"+ +9", arg{value: 9, kind: argNumber}},
 		{"/* c */ -9", arg{value: -9, kind: argNumber}},
 		{"-\t-9", arg{value: 9, kind: argNumber}},
 		{"9 /* a\rb */", arg{value: 9, kind: argNumber}},
@@ -2869,8 +2897,38 @@ func TestANumberIsReadAsGoReadsIt(t *testing.T) {
 		{"++9", arg{}},
 		{"", arg{}},
 		{"/* c */", arg{}},
+		{"9 /* c", arg{kind: argNever}}, // a comment that is not terminated
 	} {
 		if got := intLiteral(c.text); got != c.want {
+			t.Errorf("the text of row %d is not read as it should be", i)
+		}
+	}
+}
+
+// TestTheTokensOfAnArgumentAreGoTokens holds what argumentTokens keeps of an
+// argument: the tokens Go's scanner reads, with their spellings, and without
+// a comment or a semicolon Go puts in itself, at the end of the text or
+// between two lines. A semicolon that is written stays.
+func TestTheTokensOfAnArgumentAreGoTokens(t *testing.T) {
+	for i, c := range []struct {
+		text string
+		want []string
+	}{
+		{"time.April", []string{"time", ".", "April"}},
+		{"time.\nApril", []string{"time", ".", "April"}},
+		{"time\n.April", []string{"time", ".", "April"}}, // readCall refuses this one, as Go does
+		{"time /* x */ . /* x */ April", []string{"time", ".", "April"}},
+		{"m.April", []string{"m", ".", "April"}},
+		{"(time.April)", []string{"(", "time", ".", "April", ")"}},
+		{"d := 22\nd++\nreturn d", []string{"d", ":=", "22", "d", "++", "return", "d"}},
+		{"a;b", []string{"a", ";", "b"}},
+		{"9;", []string{"9", ";"}},
+		{`"x,y" == "x,y"`, []string{`"x,y"`, "==", `"x,y"`}},
+		{`')' - 18`, []string{`')'`, "-", "18"}},
+		{"", nil},
+		{"/* c */", nil},
+	} {
+		if got := argumentTokens(c.text); !slices.Equal(got, c.want) {
 			t.Errorf("the text of row %d is not read as it should be", i)
 		}
 	}
