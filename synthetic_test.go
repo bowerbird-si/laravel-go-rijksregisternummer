@@ -1309,20 +1309,28 @@ func rangeStart(r rune) rune {
 	return r
 }
 
+// docMonth is a month written as a literal: a number, or the name Go's time
+// package gives it, with time. before it or without.
+const docMonth = `(?:[0-9]+|(?:time\.)?(?:January|February|March|April|May|June|July|August|September|October|November|December))`
+
 var (
+	// The name of a call and its opening parenthesis may have blanks between
+	// them: Go and PHP read a call that is written so.
+	//
 	// In a test file, every call that builds a birthday counts, whatever its
 	// other arguments are.
-	testBorn       = regexp.MustCompile(`\bBorn(On|InYear)\(\s*([0-9]+)\s*,\s*([^()]*?)\s*\)`)
-	testBornUnkown = regexp.MustCompile(`\bBornUnknown\(\s*([^()]*?)\s*\)`)
+	testBorn       = regexp.MustCompile(`\bBorn(On|InYear)[ \t]*\(\s*([0-9]+)\s*,\s*([^()]*?)\s*\)`)
+	testBornUnkown = regexp.MustCompile(`\bBornUnknown[ \t]*\(\s*([^()]*?)\s*\)`)
 	// In any other file, a Go call counts when every argument is a literal:
-	// an example that makes a number. Prose that names the functions, with a
-	// parameter in the place of an argument, is not one.
-	docBornOn      = regexp.MustCompile(`\bBornOn\(\s*([0-9]+)\s*,\s*([\w.]+)\s*,\s*([0-9]+)\s*\)`)
-	docBornInYear  = regexp.MustCompile(`\bBornInYear\(\s*([0-9]+)\s*,\s*([0-9]+)\s*\)`)
-	docBornUnknown = regexp.MustCompile(`\bBornUnknown\(\s*[0-9]+\s*\)`)
+	// an example that makes a number, with the month as a number or as the
+	// name of a month. Prose that names the functions, with a parameter or a
+	// variable in the place of an argument, is not one.
+	docBornOn      = regexp.MustCompile(`\bBornOn[ \t]*\(\s*([0-9]+)\s*,\s*(` + docMonth + `)\s*,\s*([0-9]+)\s*\)`)
+	docBornInYear  = regexp.MustCompile(`\bBornInYear[ \t]*\(\s*([0-9]+)\s*,\s*([0-9]+)\s*\)`)
+	docBornUnknown = regexp.MustCompile(`\bBornUnknown[ \t]*\(\s*[0-9]+\s*\)`)
 	// PHP's create, with a date literal and, when written, a sequence and a
 	// type: the type as the text up to the next comma or the closing bracket.
-	phpCreateCall = regexp.MustCompile(`\bcreate\(\s*['"]([0-9]{4})-([0-9]{2})-([0-9]{2})['"]\s*(?:,\s*(-?[0-9]+))?(?:\s*,\s*([^(),]*))?`)
+	phpCreateCall = regexp.MustCompile(`\bcreate[ \t]*\(\s*['"]([0-9]{4})-([0-9]{2})-([0-9]{2})['"]\s*(?:,\s*(-?[0-9]+))?(?:\s*,\s*([^(),]*))?`)
 )
 
 type birthdayProblem struct {
@@ -2232,6 +2240,17 @@ func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 		{"cre" + "ate('2093-02-30', 1, 1)", ""},
 		{"cre" + "ate('2093-02-30', 1, KIND)", "makes a number-shaped value with an encoded month that is no calendar month, which nothing rules out"},
 		{"cre" + "ate('1899-02-30', 998)", ""},
+		// Blanks between the name and the parenthesis: Go and PHP read the
+		// call as they do without them.
+		{"rrn.Born" + "On (2093, time.September, 17)", before2094},
+		{"rrn.Born" + "On\t\t(2093, 9, 17)", before2094},
+		{"rrn.Create(rrn.Born" + "InYear (2093, 99), 3, rrn.KindRijksregisternummer)", before2094},
+		{"rrn.Born" + "Unknown (" + main.Value[4:6] + ")", unknown},
+		{"cre" + "ate ('2093-09-37', 3)", "makes a number-shaped value with a day of 0 or above 31, which the register issues"},
+		// A month that is not a literal: in a guide, that is no call.
+		{"rrn.Born" + "On(2093, monthVar, 17)", ""},
+		{"rrn.Born" + "On(2093, time.Month(9), 17)", ""},
+		{"rrn.Born" + "On(2093, Septembr, 17)", ""},
 	} {
 		got := birthdayProblems(c.call, false, 2094)
 		gotCategory := ""
@@ -2258,6 +2277,9 @@ func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 		{"rrn.Born" + "On(0, time.January, 1)", ""},      // and a year of 0 with a month
 		{"rrn.Born" + "Unknown(day)", unknown},           // a symbolic day: no recipe
 		{"rrn.Born" + "InYear(0, day)", unknown},
+		{"rrn.Born" + "On (2093, m, d)", before2094},                // blanks before the parenthesis
+		{"rrn.Born" + "On(2093, monthVar, 17)", before2094},         // a month that is no literal counts here
+		{"rrn.Born" + "Unknown (" + main.Value[4:6] + ")", unknown}, // blanks there too
 	} {
 		got := birthdayProblems(c.call, true, 2094)
 		gotCategory := ""
@@ -2417,6 +2439,9 @@ func plantRepository(t *testing.T) planted {
 		// In a file that is not Go, a marker has no authority.
 		goCall + " " + marker + "1 call: planted, the call makes no number here",
 		"x := 1 " + marker + "1 call: planted, it excuses nothing",
+		// Blanks between the name of a call and its parenthesis: the call
+		// counts all the same.
+		strings.Replace(goCall, "Born"+"On(", "Born"+"On (", 1),
 	}, "\n")+"\n")
 	write("docs/"+keyMale+".md", "x "+p.zeros+" y\n")
 	write("go.sum", "example.com/x v0.1.2-20261204000000-abcdef012345 h1:QWERTYUIOPasdfghjklZXCvbnm0123456789ABCD=\n")
@@ -2504,6 +2529,7 @@ func TestTheScanReportsAPlaceAndACategoryOnly(t *testing.T) {
 		p.at(canary, p.canary, inCanary("Born"+"On(", 0)) + ": " + before2094,
 		p.at(canary, p.canary, inCanary("cre", 0)) + ": makes a valid number for a birth date before 2094, which the register assigns numbers for",
 		p.at(canary, p.canary, inCanary("Born"+"On(", 1)) + ": " + before2094,
+		p.at(canary, p.canary, inCanary("Born"+"On (", 0)) + ": " + before2094,
 		p.at(canary, p.canary, inCanary(marker, 0)) + ": " + noAuthority,
 		p.at(canary, p.canary, inCanary(marker, 1)) + ": " + noAuthority,
 		p.at("docs/link", "x"+p.zeros+"y", 1) + ": " + unlistedZeros,
