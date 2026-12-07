@@ -98,8 +98,8 @@ It does not call them for a verb it keeps for itself, such as `%p`, nor for a va
 
 **Fix.** Pass `n.String()` when the format string is not under your control: no verb gets behind a
 string. For `%v` and `%s`, give a struct that holds a `Number` a `String` method; for the verbs `fmt`
-hands to the type, a `Format` method. Neither is asked for `%p` or `%w`. Or log the struct by its
-fields.
+hands to the type, a `Format` method. Neither is asked for `%p`, nor for `%w` in `fmt.Sprintf`; in
+`fmt.Errorf`, `%w` of an error asks them. Or log the struct by its fields.
 
 ## A JSON log line shows the number
 
