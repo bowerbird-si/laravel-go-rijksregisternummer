@@ -14,29 +14,31 @@ import (
 	"github.com/bowerbird-si/laravel-go-rijksregisternummer"
 )
 
-// What fmt and slog promise for a Number, and where they stop. A Number
-// redacts itself wherever fmt reaches it: as a value, through a pointer, and
-// in an exported field at any depth, as long as no unexported field that is
-// not an embedded struct is on the way, with every verb fmt hands to the
-// type. fmt prints its raw bytes where it does not reach it:
+// The package promises one thing about printing: its own methods never give
+// the number. String, GoString, Format and LogValue return xx.xx.xx-xxx.xx for
+// a number, so fmt prints that for a Number with every verb it hands to the
+// type, and slog's built-in handlers log it for a Number given as an
+// attribute. The first tests pin that.
 //
-//   - with a verb it keeps for itself. %T gives the type's name only. %p shows
-//     the bytes of a Number, of a struct and of an array that holds it, and
-//     only the address of a pointer, a slice or a map. Outside fmt.Errorf,
-//     and in it for a value that is not an error, %w shows the bytes of every
-//     value that holds the Number by value, a pointer to a Number included.
-//   - in a bad-verb diagnostic, %!verb(type=value), which prints value as
-//     reflection sees it, with no method asked. That is how a pointer inside a
-//     struct, a slice or a map answers a verb for basic types, such as %s,
-//     when it points to another value than a Number: a pointer to a struct
-//     with a Number field answers %s with the bytes.
-//   - in an unexported field of a struct that has no method of its own: every
-//     verb but %T shows the bytes, %v without a diagnostic, %s as the digits.
-//   - behind an unexported field that is not an embedded struct: fmt gets no
-//     method there, so an exported Number in it prints as bytes with %v.
+// Beyond the promise, the later tests pin how fmt and slog treat a Number
+// today, so that a change in Go is seen and docs/security.md is read again.
+// They are no promises of the package:
 //
-// The tests below pin each side of that line. The limits are documented in
-// docs/security.md: when one changes, look at its wording again.
+//   - with a verb fmt keeps for itself, %p, and with %w outside fmt.Errorf,
+//     fmt writes a diagnostic that shows the bytes of a Number, of a struct
+//     and of an array that holds it; a pointer, a slice or a map shows as an
+//     address.
+//   - in a diagnostic fmt asks no method, so a pointer inside a struct, a
+//     slice or a map given a verb that no method of its type answers shows
+//     the struct as reflection sees it, the bytes of a Number field included.
+//     In an exported field a Format method answers every verb, and String and
+//     Error answer %v, %s, %x, %X and %q; in an unexported one no method is
+//     asked.
+//   - in an unexported field of a struct that has no method of its own, every
+//     verb but %T shows the bytes; behind an unexported field that is not an
+//     embedded struct too, with every verb.
+//   - slog's JSON handler writes the number of a Number in an exported field of
+//     a value it marshals.
 
 // exported has a Number in an exported field, so fmt reaches it.
 type exported struct {
@@ -149,16 +151,15 @@ func assertNoLeak(t *testing.T, out string, n rrn.Number) {
 	}
 }
 
-// assertRawBytes fails unless out shows the bytes of n: a documented limit.
+// assertRawBytes fails unless out shows the bytes of n: a fact pinned here.
 func assertRawBytes(t *testing.T, out string, n rrn.Number) {
 	t.Helper()
 	if !showsNumber(out, n) {
-		t.Error("the output does not show the raw bytes: fmt changed, so the documented limit is out of date")
+		t.Error("the output does not show the raw bytes: fmt changed, so what these tests pin is out of date")
 	}
 }
 
-// shape is a way a Number can sit in a value. The tests and the guide name
-// the same shapes.
+// shape is a way a Number can sit in a value. The tests name the shapes.
 type shape struct {
 	name string
 	v    any
@@ -281,11 +282,16 @@ func TestAnErrorHoldingANumberPrintsItsMessage(t *testing.T) {
 	if got, want := fmt.Errorf("saved: %w", formatsError{number: n}).Error(), "saved: formatted"; got != want {
 		t.Errorf("fmt.Errorf with the wrapping verb of an error with a Format method gave %q, want %q", got, want)
 	}
+	// %#v asks a GoString method before it prints the error as reflection
+	// sees it.
+	if got := fmt.Sprintf("%#v", goStringError{number: n}); got != "go-method" {
+		t.Errorf("%%#v of an error with a GoString method gave %q, want its GoString text", got)
+	}
 }
 
-// TestFmtPrintsRawBytesWhereItCannotReachTheNumber pins the documented limits
-// of the redaction. If fmt changes, this fails and the guide's wording is
-// looked at again.
+// TestFmtPrintsRawBytesWhereItCannotReachTheNumber pins how fmt treats a
+// Number beyond the promise. If fmt changes, this fails and
+// docs/security.md is read again.
 func TestFmtPrintsRawBytesWhereItCannotReachTheNumber(t *testing.T) {
 	n := aNumber(t)
 
@@ -330,7 +336,9 @@ func TestFmtPrintsRawBytesWhereItCannotReachTheNumber(t *testing.T) {
 	for _, verb := range append(append([]string{}, handedVerbs...), p, w) {
 		assertRawBytes(t, fmt.Sprintf(verb, hidden{number: n}), n)
 	}
-	assertNoLeak(t, fmt.Sprintf("%T", hidden{number: n}), n)
+	if got := fmt.Sprintf("%T", hidden{number: n}); got != "rrn_test.hidden" {
+		t.Errorf("%%T of a struct with an unexported Number gave %q, want the struct's own type name", got)
+	}
 	// A String method alone covers the string verbs. Every other verb goes
 	// around it.
 	for _, verb := range stringVerbs {
@@ -340,6 +348,44 @@ func TestFmtPrintsRawBytesWhereItCannotReachTheNumber(t *testing.T) {
 		assertRawBytes(t, fmt.Sprintf(verb, onlyString{number: n}), n)
 	}
 
+	// 4. A pointer in an exported field. Its type's methods answer first: a
+	//    String method answers the string verbs, and a Format method every
+	//    verb. A verb nothing answers gives a diagnostic that prints the
+	//    struct as reflection sees it, and an address verb gives the address.
+	viaString := struct{ P *onlyString }{&onlyString{number: n}}
+	for _, verb := range []string{"%v", "%s", "%q"} {
+		if got := fmt.Sprintf(verb, viaString); !strings.Contains(got, n.String()) {
+			t.Errorf("with %q, a pointer to a struct with a String method gave %q, and not its string with the mask", verb, got)
+		} else {
+			assertNoLeak(t, got, n)
+		}
+	}
+	for _, verb := range []string{"%x", "%X"} {
+		got := fmt.Sprintf(verb, viaString)
+		if strings.Contains(got, "%!") {
+			t.Errorf("with %q, a pointer to a struct with a String method gave a diagnostic", verb)
+		}
+		assertNoLeak(t, got, n)
+	}
+	// The verbs are built at run time: go vet refuses them in a format string.
+	for _, verb := range []string{"%" + "t", "%" + "c"} {
+		assertRawBytes(t, fmt.Sprintf(verb, viaString), n)
+	}
+	for _, verb := range []string{"%" + "p", "%b", "%o", "%d"} {
+		assertNoLeak(t, fmt.Sprintf(verb, viaString), n)
+	}
+	viaFormat := struct{ P *formatsError }{&formatsError{number: n}}
+	for _, verb := range []string{"%v", "%s", "%" + "t", "%q"} {
+		if got, want := fmt.Sprintf(verb, viaFormat), "{formatted}"; got != want {
+			t.Errorf("with %q, a pointer to an error with a Format method gave %q, want %q", verb, got, want)
+		}
+	}
+	// In an unexported field no method is asked, for a pointer too: %v gives
+	// the address, and another verb a diagnostic with the bytes.
+	unreachable := struct{ p *formatsError }{&formatsError{number: n}}
+	assertNoLeak(t, fmt.Sprintf("%v", unreachable), n)
+	unreachableVerb := "%" + "s"
+	assertRawBytes(t, fmt.Sprintf(unreachableVerb, unreachable), n)
 	// The hard boundary: String() gives a string, and no verb gets behind a
 	// string. Pass it when the format string is not under your control.
 	for _, verb := range append(append([]string{}, handedVerbs...), p, w) {
@@ -356,8 +402,15 @@ func TestFmtDoesNotReachANumberBehindAnUnexportedField(t *testing.T) {
 	n := aNumber(t)
 	e := exported{Number: n, Detail: "x"}
 	for _, verb := range handedVerbs {
+		// Behind the unexported field: the bytes, with every verb.
 		assertRawBytes(t, fmt.Sprintf(verb, struct{ in exported }{in: e}), n)
-		assertNoLeak(t, fmt.Sprintf(verb, struct{ exported }{e}), n)
+		// Through an unexported embedded struct: the mask is there, and no
+		// digit is, with every verb.
+		if got := fmt.Sprintf(verb, struct{ exported }{e}); !strings.Contains(got, n.String()) {
+			t.Errorf("with %q, a Number behind an unexported embedded struct prints %q, and not its mask", verb, got)
+		} else {
+			assertNoLeak(t, got, n)
+		}
 	}
 }
 
@@ -410,10 +463,11 @@ func attributes(line map[string]json.RawMessage) string {
 	return strings.Join(values, " ")
 }
 
-// TestSlogJsonHandlerMarshalsAnEnclosingValue is a documented limit. The JSON
-// handler marshals a slice or a struct, and MarshalText writes the number.
-// Log such a value by its fields, or give it a LogValue method. Each shape is
-// logged in a record of its own, and its own attribute is read back.
+// TestSlogJsonHandlerMarshalsAnEnclosingValue pins what the guide tells the
+// application to expect. The JSON handler marshals a slice or a struct, and
+// MarshalText writes the number. Log such a value by its fields, or give it
+// a LogValue method. Each shape is logged in a record of its own, and its
+// own attribute is read back.
 func TestSlogJsonHandlerMarshalsAnEnclosingValue(t *testing.T) {
 	n := aNumber(t)
 	for name, v := range map[string]any{
@@ -423,17 +477,21 @@ func TestSlogJsonHandlerMarshalsAnEnclosingValue(t *testing.T) {
 	} {
 		text, line := logged(t, v)
 		if !strings.Contains(string(line["v"]), n.HumanFormat()) {
-			t.Errorf("for %s: the JSON handler no longer writes the number: the guide's limit is out of date", name)
+			t.Errorf("for %s: the JSON handler no longer writes the number: the guide's advice is out of date", name)
+		}
+		// The same record's text line has the attribute, with the mask.
+		if !strings.Contains(text, "v=") || !strings.Contains(text, n.String()) {
+			t.Errorf("for %s: the text handler's line does not show the attribute with the mask", name)
 		}
 		assertNoLeak(t, text, n)
 	}
 }
 
-// TestSlogHandlersOfAValueWithAnUnexportedNumber is the third documented
-// limit. The text handler formats an ordinary struct as fmt does, and prints
-// the bytes of a Number in an unexported field. The JSON handler marshals the
-// value, leaves the field out, and keeps the attribute. Each shape is logged
-// in a record of its own.
+// TestSlogHandlersOfAValueWithAnUnexportedNumber pins, beyond the promise,
+// what the handlers write of a Number in an unexported field. The text
+// handler formats an ordinary struct as fmt does, and prints the bytes. The
+// JSON handler marshals the value, leaves the field out, and keeps the
+// attribute. Each shape is logged in a record of its own.
 func TestSlogHandlersOfAValueWithAnUnexportedNumber(t *testing.T) {
 	n := aNumber(t)
 	type hidden struct{ number rrn.Number }
@@ -456,26 +514,41 @@ func (e jsonError) Error() string { return "fixture error" }
 
 func (e jsonError) MarshalJSON() ([]byte, error) { return []byte(`{"ok":true}`), nil }
 
-// TestSlogHandlersWriteWhatAMethodOfTheValueSays pins the other cases the
-// guide names: the text handler writes the text of a TextMarshaler before it
-// formats the value; both handlers write an error's message; and the JSON
-// handler writes an error's own JSON when it has a MarshalJSON method. None
-// of them shows the Number.
+// goStringError is an error with a GoString method and no Format method.
+type goStringError struct{ number rrn.Number }
+
+func (e goStringError) Error() string { return "fixture error" }
+
+func (e goStringError) GoString() string { return "go-method" }
+
+// TestSlogHandlersWriteWhatAMethodOfTheValueSays pins how the built-in
+// handlers write a value with methods of its own: the text handler writes a
+// TextMarshaler's text, and otherwise formats with %+v, which calls a Format
+// method first; both handlers write an error's message unless a method of
+// the error's type answers instead. None of them shows the Number. It is no
+// promise of the package: the guide tells the application to pass n.String().
 func TestSlogHandlersWriteWhatAMethodOfTheValueSays(t *testing.T) {
 	n := aNumber(t)
 	text, line := logged(t, textMarshaling{Number: n})
 	if !strings.Contains(text, "v=text-method") || string(line["v"]) != `"text-method"` {
-		t.Error("the handlers no longer write a TextMarshaler's text: the guide's description is out of date")
+		t.Error("the handlers no longer write a TextMarshaler's text: what this test pins is out of date")
 	}
 	assertNoLeak(t, text+" "+attributes(line), n)
 	text, line = logged(t, holdsError{number: n})
 	if !strings.Contains(text, `v="fixture error"`) || string(line["v"]) != `"fixture error"` {
-		t.Error("the handlers no longer write an error's message: the guide's description is out of date")
+		t.Error("the handlers no longer write an error's message: what this test pins is out of date")
 	}
 	assertNoLeak(t, text+" "+attributes(line), n)
 	text, line = logged(t, jsonError{number: n})
 	if !strings.Contains(text, `v="fixture error"`) || string(line["v"]) != `{"ok":true}` {
-		t.Error("the handlers no longer write an error with a MarshalJSON method as the guide says: its message on the text line, and its JSON on the JSON line")
+		t.Error("the handlers no longer write an error with a MarshalJSON method as pinned: its message on the text line, and its JSON on the JSON line")
+	}
+	assertNoLeak(t, text+" "+attributes(line), n)
+	// The text handler falls back to %+v, which calls a Format method first;
+	// the JSON handler still writes the message.
+	text, line = logged(t, formatsError{number: n})
+	if !strings.Contains(text, "v=formatted") || string(line["v"]) != `"fixture error"` {
+		t.Error("the handlers no longer write an error with a Format method as pinned: its Format text on the text line, and its message on the JSON line")
 	}
 	assertNoLeak(t, text+" "+attributes(line), n)
 }
