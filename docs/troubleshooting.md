@@ -12,8 +12,8 @@ groups.
 **Cause.** `ParseDigits` wants exactly 11 ASCII digits, and counts the separators.
 
 **Fix.** Call `Parse`: it removes dots, dashes and spaces first, and nothing else. To remove
-everything that is not an ASCII digit, as PHP's `isValid()` does, call `Clean` with `rrn.NonDigits`
-and then `ParseDigits`.
+everything that is not an ASCII digit, call `Clean` with `rrn.NonDigits` and then `ParseDigits`.
+PHP's `isValid()` gives `false` for the human format.
 
 ## `rrn.ErrInvalidCharacters` for 11 bytes
 
@@ -97,7 +97,8 @@ It does not call them for a verb it keeps for itself, such as `%p`, nor for a va
 `Number` in a way it prints by reflection.
 
 **Fix.** Pass `n.String()` when the format string is not under your control: no verb gets behind a
-string. Give a struct that holds a `Number` a `String` method, or log it by its fields.
+string. For `%v` and `%s`, give a struct that holds a `Number` a `String` method; for every verb, a
+`Format` method. Or log the struct by its fields.
 
 ## A JSON log line shows the number
 
