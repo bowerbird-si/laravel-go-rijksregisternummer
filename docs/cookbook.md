@@ -88,7 +88,12 @@ func peopleHandler(r *web.Request) *web.Response {
 		return web.Text("give national_number")
 	}
 	n, _ := rrn.Parse(*filter.NationalNumber)
-	year, _ := n.BirthYear()
+	year, knownYear := n.BirthYear()
+	if !knownYear {
+		// A number can be valid and have an unknown birth year: that would
+		// make an unfiltered query.
+		return web.Text("give a number with a known birth year")
+	}
 	return web.Text(fmt.Sprintf("people born in %d, page %d", year, filter.Page))
 }
 ```

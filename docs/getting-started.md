@@ -68,17 +68,20 @@ fmt.Println(n.Digits())      // 93091700377
 ```
 
 - `String`, `GoString`, `Format` and `LogValue` return `xx.xx.xx-xxx.xx`, and an empty string for the
-  zero value. So `fmt` prints no digit with any verb, and `log/slog` logs none with its text handler or
-  its JSON handler, for a `Number` they are given as it is, through a pointer, or in an exported field.
+  zero value. So `fmt` prints that for a `Number` it can reach, with every verb it hands to the
+  type, and `log/slog` logs it for a `Number` given as an attribute.
 - `HumanFormat` returns `yy.mm.dd-nnn.cc` and `Digits` the 11 digits. Call them when the application
   means to use or send the number.
 - No error message and no panic of the package contains the input. `MustParse` panics with the
   error's message only.
 
-Two places are not covered. In an unexported field of another struct, `fmt` cannot reach the `Number`
-and prints its raw bytes: keep such a struct out of `fmt`, or give it a `String` method. And a value
-that holds a `Number` is marshaled as that value is marshaled: JSON of an enclosing struct, and
-`slog`'s JSON handler for one, write the number. Log such a value by its fields.
+`fmt` prints the raw bytes where it does not reach the `Number`: with `%p` and `%w`, in what it
+prints for a verb a value cannot answer, such as `%s` given to a pointer inside a struct, and in an
+unexported field of another struct without a `Format` method. When the format string is not under
+your control, pass `n.String()`: no verb gets behind a string. And a value that holds a `Number` is
+marshaled as that value is marshaled: JSON of an enclosing struct, and `slog`'s JSON handler for one,
+write the number. Log such a value by its fields, or give it a `LogValue` method.
+[Security and privacy](security.md) lists both.
 
 ## Parse and check
 
@@ -176,7 +179,7 @@ Make the birthday with one of three functions:
 | --- | --- | --- |
 | `rrn.BornOn(year, month, day)` | A known date | `'YYYY-MM-DD'` |
 | `rrn.BornInYear(year, dayDigits)` | A known year, an unknown month; `dayDigits` 0 to 99 fill the day digits | `'YYYY-00-DD'` |
-| `rrn.BornUnknown(dayDigits)` | An unknown year and month, the same as `BornInYear(1900, dayDigits)` | `'0000-00-DD'` |
+| `rrn.BornUnknown(dayDigits)` | An unknown year and month; `dayDigits` 0 to 99 fill the day digits | `'0000-00-DD'` |
 
 The register assigns numbers with an unknown birth date too, so a made-up one can be somebody's:
 use `BornUnknown` for a birthday the register gave, never to make a number up.
@@ -186,8 +189,9 @@ n, err := rrn.Create(rrn.BornInYear(2096, 99), 2, rrn.KindRijksregisternummer)
 fmt.Println(n.HumanFormat()) // 96.00.99-002.43
 ```
 
-For the years 1900 and 2000 with an unknown month, the year digits are 00, and the year reads back as
-unknown, as in PHP.
+The year digits are 00 for an unknown year, and for the years 1900 and 2000 with an unknown month,
+so those three read back as an unknown year, as in PHP. `BornUnknown` and `BornInYear` with 1900
+make the same number.
 
 `Create` checks its input, in this order, and every number it returns passes `Parse`:
 

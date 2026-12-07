@@ -83,13 +83,19 @@ request.
 **Fix.** Bind the number as a `string` in a form, and as a `*string` in a filter. Parse it after
 validation.
 
-## `fmt` prints a struct as bytes
+## `fmt` prints a `Number`, or a value that holds one, as bytes
 
-**Symptom.** A struct that holds a `Number` prints as `{[56 51 …]}`.
+**Symptom.** `fmt` prints `{[56 51 …]}` for a `Number` given to `%p` or `%w`, or for a struct that
+holds one.
 
-**Cause.** The `Number` is in an unexported field. `fmt` cannot call its methods there.
+**Cause.** `fmt` prints the raw bytes where it does not reach the `Number`: with the two verbs it
+keeps for itself, `%p` and `%w`; in what it prints for a verb a value cannot answer, such as `%s`
+given to a pointer inside a struct; and in an unexported field of another struct without a `Format`
+method. A `String` method alone covers `%v`, `%s` and `%+v`.
 
-**Fix.** Give the struct a `String` method, export the field, or log the struct by its fields.
+**Fix.** Use another verb. Give a struct with an unexported `Number` field a `Format` method, or
+log it by its fields. When the format string is not under your control, pass `n.String()`: no verb
+gets behind a string.
 
 ## A JSON log line shows the number
 
@@ -97,8 +103,8 @@ validation.
 
 **Cause.** The handler marshals the struct, and `MarshalText` writes the number on purpose.
 
-**Fix.** Pass the `Number` itself as the attribute, or log the struct by its fields. See
-[Security and privacy](security.md).
+**Fix.** Pass the `Number` itself as the attribute, log the struct by its fields, or give the struct
+a `LogValue` method. See [Security and privacy](security.md).
 
 ## `Scan` fails on a number column
 

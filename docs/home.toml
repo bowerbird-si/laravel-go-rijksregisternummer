@@ -1,5 +1,5 @@
 tagline = "Go port of setbased/rijksregisternummer: Belgian national register numbers for Go and Laravel for Go"
-lead = "Parses, checks, formats and creates rijksregisternummers, bisnummers and self-assigned numbers, and adds validation rules for Laravel for Go. The answers are checked against fixtures that PHP generated. A number is personal data: fmt and slog never print it, and no error names it."
+lead = "Parses, checks, formats and creates rijksregisternummers, bisnummers and self-assigned numbers, and adds validation rules for Laravel for Go. The answers are checked against fixtures that PHP generated. A number is personal data: fmt and slog give xx.xx.xx-xxx.xx for a Number they can reach, and no error names it."
 install = "go get github.com/bowerbird-si/laravel-go-rijksregisternummer"
 
 [[feature]]
@@ -16,11 +16,11 @@ text = "Create and ComputeCheckDigits return a typed error for input PHP turns i
 
 [[feature]]
 title = "A number is personal data"
-text = "fmt prints xx.xx.xx-xxx.xx with every verb, slog logs it with both handlers, and no error message contains the input. HumanFormat and Digits give the number to code that asks for it."
+text = "fmt prints xx.xx.xx-xxx.xx for a Number it can reach, slog logs the same for a Number given as an attribute, and no error message contains the input. HumanFormat and Digits give the number to code that asks for it."
 
 [[feature]]
 title = "Validation rules for Laravel for Go"
-text = "rrnrule.Any and rrnrule.Digits check a submitted field. They fail every value that is not the text that was sent, and their messages name the field, never the number."
+text = "rrnrule.Any and rrnrule.Digits check a submitted field. They fail every value that is not the text that was sent, and their default messages name the field only."
 
 [[feature]]
 title = "Standard library only"

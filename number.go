@@ -63,11 +63,12 @@ var (
 // write into the variable they are called on: don't run them on one variable
 // from two goroutines at once.
 //
-// A Number is personal data. fmt and log/slog never print a number they are
-// given: String, GoString, Format and LogValue give xx.xx.xx-xxx.xx. A Number
-// that fmt cannot reach, in an unexported field of another struct, is printed
-// as its raw bytes; see Format. HumanFormat and Digits give the number, and
-// MarshalText writes it.
+// A Number is personal data. String, GoString and Format give
+// xx.xx.xx-xxx.xx, so fmt prints that for a Number it can reach, with every
+// verb it hands to the type; LogValue makes log/slog log the same for a
+// Number given as an attribute. fmt prints the raw bytes where it does not
+// reach the Number: Format and LogValue say where each stops. HumanFormat and
+// Digits give the number, and MarshalText writes it.
 type Number struct {
 	digits [11]byte
 }
@@ -177,14 +178,25 @@ func (n Number) GoString() string {
 	return n.String()
 }
 
-// Format makes every verb of fmt print what String prints, so %d, %c, %x and
-// the others give no digit either.
+// Format makes every verb fmt hands to the type print what String prints, so
+// %d, %c, %x and the others give no digit either.
 //
-// fmt calls Format for a Number it can reach: as a value, through a pointer,
-// and in an exported field. It does not call the methods of a value in an
-// unexported field of another struct, and prints the raw bytes then. So keep
-// a struct with such a field out of fmt, or give the struct its own String
-// method.
+// fmt calls it for a Number it can reach: as a value, through a pointer, and
+// in an exported field of a struct, a slice or a map, at any depth. fmt
+// prints the raw bytes where it does not reach the Number:
+//
+//   - with %p and %w, the verbs it keeps for itself. %w shows the bytes of
+//     every value that holds the Number by value, a pointer included. %p
+//     shows them for a struct or an array, and prints the address of a
+//     pointer, a slice or a map.
+//   - in a diagnostic for a verb a value cannot answer, such as %s given to
+//     a pointer inside a struct, a slice or a map. The diagnostic prints the
+//     value as reflection sees it, and so the Number behind the pointer.
+//   - for a Number in an unexported field of another struct that has no
+//     Format method of its own. A String method alone covers %v, %s and %+v.
+//
+// When the format string is not under your control, pass n.String(): no verb
+// gets behind a string.
 func (n Number) Format(f fmt.State, _ rune) {
 	_, _ = io.WriteString(f, n.String())
 }
@@ -193,10 +205,11 @@ func (n Number) Format(f fmt.State, _ rune) {
 // text handler and with the JSON handler. Without it, slog would use
 // MarshalText and write the number.
 //
-// It covers a Number given to slog as it is. A Number inside another value is
-// logged as that value is logged: the JSON handler marshals an enclosing
-// struct, and so writes the number. Log a struct like that by its fields, or
-// give it a LogValue method of its own.
+// slog calls it for a Number given as an attribute's value, a pointer
+// included. Any other value that holds a Number is logged as slog logs that
+// value: the text handler formats it with %+v, as fmt does, and so reaches
+// the Number; the JSON handler marshals it, and so writes the number. Log
+// such a value by its fields, or give it a LogValue method of its own.
 func (n Number) LogValue() slog.Value {
 	return slog.StringValue(n.String())
 }

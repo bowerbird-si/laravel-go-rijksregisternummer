@@ -79,8 +79,8 @@ func (r Rule) Message(text string) Rule {
 }
 
 // Validate checks field against r. It returns nil, or a *validation.Failure
-// whose Rule is "rrn". It returns no other error, and no message contains the
-// number.
+// whose Rule is "rrn". It returns no other error. The default message names
+// the field only; a message given with Message is the caller's.
 func (r Rule) Validate(ctx context.Context, field validation.Field) error {
 	if r.check(field) {
 		return nil

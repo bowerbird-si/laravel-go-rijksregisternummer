@@ -377,7 +377,7 @@ id = "rrn.object.to_string"
 upstream = "Rijksregisternummer::__toString()"
 status = "diverged"
 core = false
-reason = "A number is personal data, so String returns xx.xx.xx-xxx.xx and never the digits: fmt cannot put a number into a log by accident. HumanFormat returns what PHP's __toString returns."
+reason = "A number is personal data, so String returns xx.xx.xx-xxx.xx and never the digits: fmt prints that for a Number it can reach, with every verb it hands to the type. HumanFormat returns what PHP's __toString returns."
 tests = [
   "conformance_test.go::TestConformanceConstruct",
   "redaction_test.go::TestFmtNeverPrintsANumber",

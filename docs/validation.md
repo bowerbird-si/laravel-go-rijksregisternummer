@@ -138,9 +138,12 @@ A filter bound with `QueryInto` is different in two ways:
 An omitted `validation.Sometimes` field skips every rule there too, as long as it starts without
 `Present`: one that starts at `Present: true` is checked like a submitted value.
 
-A rejected filter falls back to its default, and the request still gets a 200. When the number must
-constrain a lookup, check that the filter holds one before the lookup: a default, or no value, is not
-a number the client sent.
+A filter value that fails its rules is dropped, and validation runs again with the default. The
+request gets a 200 when what remains passes. It gets a 400 when the parameter cannot be dropped,
+because the field is `rule.Required`, or when the default it falls back to fails a rule: a
+`*string` default that is not blank and is not a number. When the number must constrain a lookup,
+check that the filter holds one before the lookup: a default, or no value, is not a number the
+client sent.
 
 ## Field types
 

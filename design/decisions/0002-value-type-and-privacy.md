@@ -22,16 +22,18 @@ gender. A number that ends up in a log, an error report or a panic message is a 
   value. The zero value means "no number": `IsZero` reports it, `HumanFormat` and `Digits` return an
   empty string, and the getters return zero values and `false`.
 - `String`, `GoString`, `Format` and `LogValue` return `xx.xx.xx-xxx.xx`, and an empty string for the
-  zero value. `fmt` prints no digit with any verb, and `slog` logs none with the text handler or the
-  JSON handler, for a `Number` as it is, through a pointer, in a struct with exported fields, in a
-  slice or in a map. `HumanFormat` (`yy.mm.dd-nnn.cc`) and `Digits` give the number to code that asks
-  for it. (The first release audit found that `%d` and `%c` printed the digits and that both `slog`
-  handlers logged the number.)
-- Two places are out of reach, and the guide says so. `fmt` cannot call the methods of a value in an
-  unexported field of another struct, and prints its raw bytes. A value that holds a `Number` is
-  marshaled as it is marshaled: JSON of an enclosing struct, and `slog`'s JSON handler for one, write
-  the number through `MarshalText`. Split storage of the digits was considered and not done: a reader
-  who knows the type can put any two arrays together.
+  zero value. `fmt` prints that for a `Number` it can reach, with every verb it hands to the type,
+  and `slog` logs it for a `Number` given as an attribute. `HumanFormat` (`yy.mm.dd-nnn.cc`) and
+  `Digits` give the number to code that asks for it. (The first release audit found that `%d` and
+  `%c` printed the digits and that both `slog` handlers logged the number. The second found the
+  promise wider than what `fmt` keeps, so the next bullet says where it stops.)
+- `fmt` prints the raw bytes where it does not reach the `Number`: with `%p` and `%w`, in its
+  diagnostic for a verb a value cannot answer, such as `%s` given to a pointer inside a struct, and
+  in an unexported field of another struct without a `Format` method. The guide says so, and says
+  to pass `n.String()` when the format string is not under the application's control. A value that
+  holds a `Number` is marshaled as it is marshaled: JSON of an enclosing struct, and `slog`'s JSON
+  handler for one, write the number through `MarshalText`. Split storage of the digits was
+  considered and not done: a reader who knows the type can put any two arrays together.
 - No error message and no panic contains the input. The sentinels have fixed messages, `Scan` names
   the kind of a value it cannot read, never the value (a type's name can carry a struct tag), and
   `MustParse` panics with the error's message only.

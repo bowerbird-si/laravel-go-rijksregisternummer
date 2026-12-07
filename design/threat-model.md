@@ -17,9 +17,11 @@ design is shared with laravel-rust-rijksregisternummer, which owns the test fixt
 ## Controls
 
 - **Printing and logging.** `String`, `GoString`, `Format` and `LogValue` give `xx.xx.xx-xxx.xx`, so
-  `fmt` prints no digit with any verb and `log/slog` logs none with the text handler or the JSON handler
-  (`redaction_test.go::TestFmtNeverPrintsANumber`, `TestSlogNeverLogsANumber`). `HumanFormat` and
-  `Digits` give the number to code that asks for it.
+  `fmt` prints that for a `Number` it can reach, with every verb it hands to the type, and
+  `log/slog` logs it for a `Number` given as an attribute (`redaction_test.go::TestFmtNeverPrintsANumber`,
+  `TestSlogNeverLogsANumber`). `HumanFormat` and `Digits` give the number to code that asks for it.
+  Where `fmt` does not reach the `Number` is listed below, and pinned by
+  `redaction_test.go::TestFmtPrintsRawBytesWhereItCannotReachTheNumber`.
 - **Errors and panics.** No error message contains the input: the sentinels have fixed messages, `Scan`
   names the kind of a value it cannot read and never the value, and `MustParse` panics with the error's
   message only (`rrn_test.go::TestErrorsNeverContainTheInput`,
@@ -30,7 +32,7 @@ design is shared with laravel-rust-rijksregisternummer, which owns the test fixt
 - **The validation rule.** `rrnrule.Any` and `rrnrule.Digits` fail every value they cannot trust to be
   the submitted text: a field typed `rrn.Number` bound from request input, a named string type with
   `UnmarshalText`, and `json.Number` (`rrnrule/rule_test.go::TestTypesThatReadTextFail`,
-  `TestTypedFieldInARequest`). Their messages name the field, never the number
+  `TestTypedFieldInARequest`). Their default messages name the field only
   (`rrnrule/rule_test.go::TestMessages`).
 - **Query filters.** With `QueryInto`, `Any` fails a typed default as soon as the query has a parameter,
   and the request then loses data or fails. The guide says to bind the number as a `*string`, and what
@@ -48,9 +50,11 @@ design is shared with laravel-rust-rijksregisternummer, which owns the test fixt
 
 ## What the package does not protect
 
-- **A `Number` in an unexported field of another struct.** `fmt` cannot call its methods there and prints
-  the raw bytes. Keep such a struct out of `fmt`, or give it a `String` method
-  (`redaction_test.go::TestFmtPrintsRawBytesInAnUnexportedField`).
+- **`fmt` where it does not reach the `Number`.** It prints the raw bytes with `%p` and `%w`, in
+  its diagnostic for a verb a value cannot answer, such as `%s` given to a pointer inside a struct,
+  and in an unexported field of another struct without a `Format` method. The guide says to pass
+  `n.String()` when the format string is not under the application's control
+  (`redaction_test.go::TestFmtPrintsRawBytesWhereItCannotReachTheNumber`).
 - **A `Number` inside a value that is marshaled.** JSON of an enclosing struct, and `slog`'s JSON handler
   for one, write the number through `MarshalText`. Log such a value by its fields
   (`redaction_test.go::TestSlogJsonHandlerMarshalsAnEnclosingValue`).

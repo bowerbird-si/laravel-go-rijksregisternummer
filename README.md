@@ -43,9 +43,9 @@ func Example() {
 The same code is in [`example_test.go`](example_test.go); CI compiles and runs it. The package name is
 `rrn`. Every number in this README and in the guide is made up and cannot be anybody's today.
 
-A register number is personal data, so `fmt` and `log/slog` never print a `Number` they are given:
-`String` returns `xx.xx.xx-xxx.xx`. Ask for the number with `HumanFormat` or `Digits` when the
-application means to use it:
+A register number is personal data, so `fmt` and `log/slog` give `xx.xx.xx-xxx.xx` for a `Number`
+they can reach, and no error message contains one. Ask for the number with `HumanFormat` or
+`Digits` when the application means to use it:
 
 ```go
 n := rrn.MustParse("93091700377")
