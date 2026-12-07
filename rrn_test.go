@@ -553,7 +553,7 @@ func TestSQL(t *testing.T) {
 	// rrn.ErrInvalidLength, as it is through Parse.
 	for _, src := range []any{"", []byte{}, []byte(nil)} {
 		keep := n
-		if err := keep.Scan(src); !errors.Is(err, rrn.ErrInvalidLength) {
+		if err := keep.Scan(src); err != rrn.ErrInvalidLength {
 			t.Errorf("Scan of an empty %T is not rrn.ErrInvalidLength", src)
 		}
 		if keep != n {
