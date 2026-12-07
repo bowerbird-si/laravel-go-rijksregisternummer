@@ -89,20 +89,22 @@ validation.
 
 ## `fmt` prints a `Number`, or a value that holds one, as bytes
 
-**Symptom.** `fmt` prints `{[56 51 …]}` for a `Number` given to `%p` or `%w`, or for a struct that
-holds one.
+**Symptom.** `fmt` prints `%!p(rrn.Number={[56 51 …]})` or `{[56 51 …]}` for a `Number` given to
+`%p` or `%w`, for an error that holds one, or for a struct that holds one.
 
-**Cause.** When a verb does not fit a value, `fmt` writes a diagnostic `%!verb(type=value)` and
-prints the value as reflection sees it. So it prints the raw bytes of a `Number` given to `%p`
-or, in `fmt.Sprintf`, to `%w`; of a value that holds the `Number`, is no error and has no pointer
-in it, given to those two; of a pointer inside a struct, a slice or a map given a verb for basic
-types, such as `%s`; and of a `Number` in an unexported field of another struct without a
-`Format` method. An error that holds a `Number` prints what its `Error` method says with `%v`,
-`%s` and `%w`. A `String` method alone covers `%v`, `%s` and `%+v`.
+**Cause.** `fmt` calls `Format` with every verb it hands to the type, which is every verb but `%T`,
+`%p` and `%w`. It prints raw bytes in four cases. `%p` of a `Number` writes a diagnostic,
+`%!p(type=value)`. `%w` is for an error in `fmt.Errorf`, where it writes the error's message; in
+`fmt.Sprintf`, and in `fmt.Errorf` for a value that is not an error, it writes the diagnostic
+`%!w(type=value)`. A `Number` in an unexported field of a struct without a method of its own is
+printed by reflection, as bytes, with every verb. And a verb for basic types, such as `%s`, given
+to a pointer inside a struct, a slice or a map writes a diagnostic that shows the value as
+reflection sees it.
 
-**Fix.** Use another verb. Give a struct with an unexported `Number` field a `Format` method, or
-log it by its fields. When the format string is not under your control, pass `n.String()`: no verb
-gets behind a string.
+**Fix.** Use another verb. Give a struct with an unexported `Number` field a `String` method, for
+`%v`, `%s` and `%+v`, or a `Format` method, for every verb but `%p` and `%w`; or log it by its
+fields. Wrap an error with `%w` in `fmt.Errorf` only. When the format string is not under your
+control, pass `n.String()`: no verb gets behind a string.
 
 ## A JSON log line shows the number
 

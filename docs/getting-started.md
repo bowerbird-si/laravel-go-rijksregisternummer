@@ -67,26 +67,28 @@ fmt.Println(n.HumanFormat()) // 93.09.17-003.77
 fmt.Println(n.Digits())      // 93091700377
 ```
 
-- `String`, `GoString`, `Format` and `LogValue` return `xx.xx.xx-xxx.xx`, and an empty string for the
-  zero value. So `fmt` prints that for a `Number` with every verb it hands to the type, and
-  `log/slog`'s built-in handlers log it for a nonzero `Number` given as an attribute.
+- `String`, `GoString`, `Format` and `LogValue` return `xx.xx.xx-xxx.xx` for a number, and an empty
+  string for the zero value. So `fmt` prints that for a nonzero `Number` with every verb it hands to
+  the type, and `log/slog`'s built-in handlers log it for a nonzero `Number` given as an attribute.
 - `HumanFormat` returns `yy.mm.dd-nnn.cc` and `Digits` the 11 digits. Call them when the application
   means to use or send the number.
 - No error message and no panic of the package contains the input. `MustParse` panics with a
   fixed prefix and the error's message.
 
-`fmt` prints the raw bytes where it does not reach the `Number`: when a verb does not fit a
-value, it writes a diagnostic and prints the value as reflection sees it. That is `%p`, and `%w`
-in `fmt.Sprintf`, given to the `Number` or to a value that holds it, is no error and has no
-pointer in it; a verb for basic types given to a pointer inside a struct; and an unexported field
-of another struct without a `Format` method. When the format string is not under your control,
-pass `n.String()`: no verb gets behind a string. And a value that holds a `Number` is marshaled
-as that value is marshaled: JSON of an enclosing struct, and `slog`'s JSON handler for one, write
-the number. Log such a value by its fields, or give it a `LogValue` method. A log handler of
-your own receives a `Number` attribute unresolved; `Resolve`, `String` and `fmt` all give
-`xx.xx.xx-xxx.xx`, and what it writes is its own decision: pass `n.String()` to one you don't
-control.
-[Security and privacy](security.md) lists both.
+`fmt` prints the raw bytes where it does not reach the `Number`. It hands a verb to the type for a
+`Number` as the operand, through a pointer to it and in an exported field, with every verb but
+`%T`, `%p` and `%w`. `%p` of a `Number` writes a diagnostic with its bytes, `%!p(rrn.Number=…)`.
+`%w` is for an error in `fmt.Errorf`; anywhere else, such as `fmt.Sprintf`, it writes a diagnostic
+with the bytes of the `Number`, or of an error that holds one in an unexported field. A `Number` in
+an unexported field of a struct without a `String` or `Format` method prints as bytes with every
+verb, `%v` and `%s` included. A verb for basic types, such as `%s`, given to a pointer inside a
+struct, a slice or a map writes a diagnostic that shows the value as reflection sees it, bytes
+included. When the format string is not under your control, pass `n.String()`: no verb gets behind
+a string. And a value that holds a `Number` is marshaled as that value is marshaled: JSON of an
+enclosing struct, and `slog`'s JSON handler for one, write the number where the field is exported.
+Log such a value by its fields, or give it a `LogValue` method. A log handler of your own decides
+what it writes, before or after it resolves attributes: pass `n.String()` to one you don't control.
+[Security and privacy](security.md) lists each case with its shape.
 
 ## Parse and check
 

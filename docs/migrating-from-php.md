@@ -40,13 +40,13 @@ string.
 
 | PHP | Go |
 | --- | --- |
-| `(string)$n`, `$n->__toString()` | `n.HumanFormat()`. `n.String()` returns `xx.xx.xx-xxx.xx` |
+| `(string)$n`, `$n->__toString()` | `n.HumanFormat()`. `n.String()` returns `xx.xx.xx-xxx.xx`, empty for the zero value |
 | `$n->humanFormat()` | `n.HumanFormat()` |
 | `$n->machineFormat()` | `n.Digits()` |
 
-A register number is personal data, so `fmt.Println(n)`, `%v` and `%#v` print `xx.xx.xx-xxx.xx`,
-never the number. Replace string interpolation such as `"Number: $n"` with a call to `HumanFormat`
-where the number is meant to appear.
+A register number is personal data, so `fmt.Println(n)`, `%v` and `%#v` print `xx.xx.xx-xxx.xx` for
+a number, an empty string for the zero value, and never the number. Replace string interpolation
+such as `"Number: $n"` with a call to `HumanFormat` where the number is meant to appear.
 
 ## Reading the parts
 

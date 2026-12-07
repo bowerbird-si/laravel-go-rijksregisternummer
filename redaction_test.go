@@ -244,9 +244,10 @@ type holdsError struct{ number rrn.Number }
 
 func (e holdsError) Error() string { return "fixture error" }
 
-// An error is asked for its message with %v, %s, %x, %q and %w, not for its
-// fields. The other verbs print its fields as reflection sees them: here the
-// Number is in an unexported field, so they show the bytes.
+// An error is asked for its message with %v, %s, %x, %q, and with %w in
+// fmt.Errorf, not for its fields. The other verbs print it as reflection sees
+// its fields, and so does %w in fmt.Sprintf: here the Number is in an
+// unexported field, so they show the bytes.
 func TestAnErrorHoldingANumberPrintsItsMessage(t *testing.T) {
 	n := aNumber(t)
 	e := holdsError{number: n}
@@ -258,7 +259,7 @@ func TestAnErrorHoldingANumberPrintsItsMessage(t *testing.T) {
 	if got := fmt.Errorf("saved: %w", e).Error(); got != "saved: fixture error" {
 		t.Error("fmt.Errorf with %w of the error gave something else than its message")
 	}
-	for _, verb := range []string{"%#v", "%d", "%" + "p"} {
+	for _, verb := range []string{"%#v", "%d", "%" + "p", "%" + "w"} {
 		assertRawBytes(t, fmt.Sprintf(verb, e), n)
 	}
 }
@@ -352,8 +353,24 @@ func TestSlogJsonHandlerMarshalsAnEnclosingValue(t *testing.T) {
 	n := aNumber(t)
 	var out bytes.Buffer
 	slog.New(slog.NewJSONHandler(&out, nil)).
-		Info("saved a person", "many", []rrn.Number{n}, "e", exported{Number: n})
+		Info("saved a person", "many", []rrn.Number{n}, "e", exported{Number: n}, "ep", &exported{Number: n})
 	if !strings.Contains(out.String(), n.HumanFormat()) {
 		t.Error("the JSON handler no longer marshals an enclosing value: the guide's limit is out of date")
 	}
+}
+
+// TestSlogHandlersOfAValueWithAnUnexportedNumber is the third documented
+// limit. The text handler formats a value as fmt does, so it prints the bytes
+// of a Number in an unexported field. The JSON handler marshals the value, and
+// leaves an unexported field out.
+func TestSlogHandlersOfAValueWithAnUnexportedNumber(t *testing.T) {
+	n := aNumber(t)
+	type hidden struct{ number rrn.Number }
+	var text, json bytes.Buffer
+	slog.New(slog.NewTextHandler(&text, nil)).
+		Info("saved a person", "h", hidden{number: n}, "hp", &hidden{number: n})
+	slog.New(slog.NewJSONHandler(&json, nil)).
+		Info("saved a person", "h", hidden{number: n})
+	assertRawBytes(t, text.String(), n)
+	assertNoLeak(t, json.String(), n)
 }
