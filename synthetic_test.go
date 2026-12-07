@@ -75,16 +75,16 @@ import (
 //     digit or with a sign and a digit; an argument that is no literal is
 //     taken for a value the port accepts. A list is no call that Go refuses
 //     for what its scanner sees: a token Go does not read, a semicolon
-//     between the arguments, a delimiter left open or closed by another, an
-//     argument missing or one too many. An argument that is no whole
-//     expression is not seen as such, and counts. In any other file, a
-//     guide or the README, a Go call counts when all its arguments are
-//     integer literals without a sign, and its month may be the name of a
-//     month; a call may end with a comma, as Go allows. PHP's create counts
-//     with a date literal. A Go call in a guide is judged by what the port
-//     makes of it. What PHP's create flags there is judged from the inputs,
-//     as PHP would read them and by the owner's rule, with the kind the call
-//     writes or PHP's default, without a number being worked out.
+//     between the arguments, the operators ++ and --, a delimiter left open
+//     or closed by another, an argument missing or one too many. An
+//     argument that is no whole expression is not seen as such, and counts.
+//     In any other file, a guide or the README, a Go call counts when all
+//     its arguments are integer literals without a sign, and its month may
+//     be the name of a month; a call may end with a comma, as Go allows.
+//     PHP's create counts with a date literal. A Go call in a guide is judged
+//     by what the port makes of it. What PHP's create flags there is judged
+//     from the inputs, as PHP would read them and by the owner's rule, with
+//     the kind the call writes or PHP's default, without a number worked out.
 //
 // A number-shaped value is 11 digits in a row, the yy.mm.dd-nnn.cc form, or,
 // inside a longer run, 11 digits with the check digits the format computes;
@@ -1392,17 +1392,19 @@ func birthdayProblems(source string, testFile bool, firstSafe int) map[int]birth
 	unknown := "is a birthday built from an unknown year: those series are in use"
 
 	monthOf := func(token string) arg {
-		// A comment is left out, so that a month keeps its name past one.
-		name := strings.TrimSpace(withoutComments(token))
-		names := []string{name}
-		if rest, ok := strings.CutPrefix(name, "time."); ok {
-			names = append(names, rest)
+		// A month's name is read as tokens, a comment left out wherever it
+		// stands, with time. before it or without.
+		tokens := argumentTokens(token)
+		name := ""
+		switch {
+		case len(tokens) == 1:
+			name = tokens[0]
+		case len(tokens) == 3 && tokens[0] == "time" && tokens[1] == ".":
+			name = tokens[2]
 		}
-		for _, name := range names {
-			for m := 1; m <= 12; m++ {
-				if time.Month(m).String() == name {
-					return arg{value: int64(m), kind: argNumber}
-				}
+		for m := 1; m <= 12; m++ {
+			if time.Month(m).String() == name {
+				return arg{value: int64(m), kind: argNumber}
 			}
 		}
 		return intLiteral(token)
@@ -1442,11 +1444,12 @@ func birthdayProblems(source string, testFile bool, firstSafe int) map[int]birth
 		}
 		return text != "" && isDigit(text[0])
 	}
-	// born reports a call the port makes a number of. A list is no call
-	// that Go refuses for what its scanner sees, or that has another number
-	// of arguments than the call takes. An argument that is no whole
-	// expression is not seen as such, and counts.
-	born := func(where []int, kind string, list callList) {
+	// born reports a call that starts at start and ends at end in the
+	// source, the parenthesis that closes it included, when the port makes
+	// a number of it. A list is no call that Go refuses for what its scanner
+	// sees, or that has another number of arguments than the call takes. An
+	// argument that is no whole expression is not seen as such, and counts.
+	born := func(start, end int, kind string, list callList) {
 		want := 2
 		if kind == "On" {
 			want = 3
@@ -1462,40 +1465,40 @@ func birthdayProblems(source string, testFile bool, firstSafe int) map[int]birth
 			day = intLiteral(list.args[1])
 		}
 		if year.value < int64(firstSafe) && makesANumber(kind, year, month, day) {
-			found[where[0]] = birthdayProblem{source[where[0]:where[1]], before}
+			found[start] = birthdayProblem{source[start:end], before}
 		}
 	}
 	// The day of a birthday of an unknown year: digits 0 to 99, in the
 	// series of the year 1900.
-	bornUnknown := func(where []int, list callList) {
+	bornUnknown := func(start, end int, list callList) {
 		if list.refused || len(list.args) != 1 {
 			return
 		}
 		day := intLiteral(list.args[0])
 		if makesANumber("InYear", arg{value: 1900, kind: argNumber}, arg{}, day) {
-			found[where[0]] = birthdayProblem{source[where[0]:where[1]], unknown}
+			found[start] = birthdayProblem{source[start:end], unknown}
 		}
 	}
 	if testFile {
 		for _, where := range testBorn.FindAllStringSubmatchIndex(source, -1) {
-			if list, ok := readCall(source, where[1]-1); ok && yearIsWritten(list.args[0]) {
-				born(where, source[where[2]:where[3]], list)
+			if list, end, ok := readCall(source, where[1]-1); ok && yearIsWritten(list.args[0]) {
+				born(where[0], end, source[where[2]:where[3]], list)
 			}
 		}
 		for _, where := range testBornUnkown.FindAllStringSubmatchIndex(source, -1) {
-			if list, ok := readCall(source, where[1]-1); ok {
-				bornUnknown(where, list)
+			if list, end, ok := readCall(source, where[1]-1); ok {
+				bornUnknown(where[0], end, list)
 			}
 		}
 	} else {
 		for _, where := range docBornOn.FindAllStringSubmatchIndex(source, -1) {
-			born(where, "On", callList{args: []string{source[where[2]:where[3]], source[where[4]:where[5]], source[where[6]:where[7]]}})
+			born(where[0], where[1], "On", callList{args: []string{source[where[2]:where[3]], source[where[4]:where[5]], source[where[6]:where[7]]}})
 		}
 		for _, where := range docBornInYear.FindAllStringSubmatchIndex(source, -1) {
-			born(where, "InYear", callList{args: []string{source[where[2]:where[3]], source[where[4]:where[5]]}})
+			born(where[0], where[1], "InYear", callList{args: []string{source[where[2]:where[3]], source[where[4]:where[5]]}})
 		}
 		for _, where := range docBornUnknown.FindAllStringSubmatchIndex(source, -1) {
-			bornUnknown(where, callList{args: []string{source[where[2]:where[3]]}})
+			bornUnknown(where[0], where[1], callList{args: []string{source[where[2]:where[3]]}})
 		}
 	}
 	for _, where := range phpCreateCall.FindAllStringSubmatchIndex(source, -1) {
@@ -1737,62 +1740,87 @@ type arg struct {
 }
 
 // intLiteral reads an argument of a birth call as Go reads an integer
-// literal, with a sign or without, with Go's own scanner, a comment left out
-// first. A literal that fills the text is a number in the base its spelling
-// gives it: 014 is 12, and 0x_9 is 9. A text that is no such literal, an
-// expression or a name, is unknown. A text that starts like one and is none,
-// 08 or 0x, or one too large for an int64 with its sign, makes no number: Go
-// refuses the file.
+// literal, with signs or without, with Go's own scanner: a comment is left
+// out, wherever it stands. A literal that fills the text is a number in the
+// base its spelling gives it: 014 is 12, and 0x_9 is 9. A text that is no
+// such literal, an expression or a name, is unknown. A text that starts like
+// one and is none, 08 or 0x, or one too large for an int64 with its sign,
+// makes no number: Go refuses the file.
 func intLiteral(text string) arg {
-	text = strings.TrimSpace(withoutComments(text))
-	negative := false
-	if len(text) > 1 && (text[0] == '+' || text[0] == '-') {
-		negative, text = text[0] == '-', text[1:]
-	}
-	if text == "" {
-		return arg{}
-	}
 	refused := false
 	var s scanner.Scanner
 	s.Init(token.NewFileSet().AddFile("", -1, len(text)), []byte(text), func(token.Position, string) { refused = true }, 0)
-	if _, tok, lit := s.Scan(); tok == token.INT {
-		lone, done := true, false
-		for !done {
-			_, next, semicolon := s.Scan()
-			switch {
-			case next == token.EOF:
-				done = true
-			case next == token.SEMICOLON && semicolon == "\n":
-				// Go inserts a semicolon after a literal at the end.
-			default:
-				lone, done = false, true
-			}
-		}
-		if lone {
-			if refused {
-				return arg{kind: argNever}
-			}
-			n, err := strconv.ParseUint(lit, 0, 64)
-			if errors.Is(err, strconv.ErrRange) {
-				return arg{kind: argNever}
-			}
-			if err == nil {
-				// With a sign, the least value is 2 to the 63rd below zero.
-				if n == 1<<63 && negative {
-					return arg{value: math.MinInt64, kind: argNumber}
-				}
-				if n > math.MaxInt64 {
-					return arg{kind: argNever}
-				}
-				value := int64(n)
-				if negative {
-					value = -value
-				}
-				return arg{value: value, kind: argNumber}
-			}
+	negative := false
+	_, tok, lit := s.Scan()
+	// A sign is a token of its own, and a second one negates again.
+	for tok == token.SUB || tok == token.ADD {
+		negative = negative != (tok == token.SUB)
+		_, tok, lit = s.Scan()
+	}
+	if tok != token.INT {
+		return arg{}
+	}
+	for {
+		_, next, semicolon := s.Scan()
+		switch {
+		case next == token.EOF:
+			return number(lit, negative, refused)
+		case next == token.SEMICOLON && semicolon == "\n":
+			// The semicolon Go puts after a literal at the end of a text.
+		default:
+			return arg{}
 		}
 	}
-	return arg{}
+}
+
+// number is the value of the integer literal Go's scanner read, with its
+// sign.
+func number(lit string, negative, refused bool) arg {
+	if refused {
+		return arg{kind: argNever}
+	}
+	n, err := strconv.ParseUint(lit, 0, 64)
+	if errors.Is(err, strconv.ErrRange) {
+		return arg{kind: argNever}
+	}
+	if err != nil {
+		return arg{}
+	}
+	// With a sign, the least value is 2 to the 63rd below zero.
+	if n == 1<<63 && negative {
+		return arg{value: math.MinInt64, kind: argNumber}
+	}
+	if n > math.MaxInt64 {
+		return arg{kind: argNever}
+	}
+	value := int64(n)
+	if negative {
+		value = -value
+	}
+	return arg{value: value, kind: argNumber}
+}
+
+// argumentTokens is what Go's scanner reads in an argument, comments left
+// out: the literal of a name or a number, and the sign of each other token.
+// The semicolon Go puts after the last token of a text is not one.
+func argumentTokens(text string) []string {
+	file := token.NewFileSet().AddFile("", -1, len(text))
+	var s scanner.Scanner
+	s.Init(file, []byte(text), nil, 0)
+	var tokens []string
+	for {
+		_, tok, lit := s.Scan()
+		if tok == token.EOF {
+			return tokens
+		}
+		if tok == token.SEMICOLON && lit == "\n" {
+			continue
+		}
+		if lit == "" {
+			lit = tok.String()
+		}
+		tokens = append(tokens, lit)
+	}
 }
 
 // callList is the argument list of a Go call, as Go's scanner reads it.
@@ -1801,12 +1829,13 @@ type callList struct {
 	// not at a comma inside a comment, a string, a bracket or a brace. A
 	// comma after the last argument is dropped.
 	args []string
-	// tokens is, for each argument, how many tokens it holds, comments left
-	// out: an argument without a token is missing.
-	tokens []int
+	// written says, for each argument, whether it holds a token, comments
+	// left out: an argument without one is missing.
+	written []bool
 	// refused says Go refuses the list for what its scanner sees: a token it
-	// does not read, a semicolon between the arguments, a delimiter left
-	// open or closed by another kind, or an argument missing.
+	// does not read, a semicolon between the arguments, the operators ++ and
+	// --, a delimiter left open or closed by another kind, or an argument
+	// missing.
 	refused bool
 }
 
@@ -1821,11 +1850,11 @@ var closing = map[token.Token]token.Token{
 // is the comma Go allows after the last argument, and any other without a
 // token is an argument missing.
 func (l *callList) finish() {
-	if last := len(l.args) - 1; last > 0 && l.tokens[last] == 0 {
-		l.args, l.tokens = l.args[:last], l.tokens[:last]
+	if last := len(l.args) - 1; last > 0 && !l.written[last] {
+		l.args, l.written = l.args[:last], l.written[:last]
 	}
-	for _, n := range l.tokens {
-		if n == 0 {
+	for _, w := range l.written {
+		if !w {
 			l.refused = true
 		}
 	}
@@ -1833,75 +1862,52 @@ func (l *callList) finish() {
 
 // readCall reads the argument list of the call whose opening parenthesis is
 // at at in source, with Go's own scanner, up to the parenthesis that closes
-// it. ok is false when the source ends before that parenthesis.
-func readCall(source string, at int) (list callList, ok bool) {
+// it. end is the offset after that parenthesis. ok is false when the source
+// ends before it.
+func readCall(source string, at int) (list callList, end int, ok bool) {
 	file := token.NewFileSet().AddFile("", -1, len(source)-at)
 	var s scanner.Scanner
 	s.Init(file, []byte(source[at:]), func(token.Position, string) { list.refused = true }, 0)
 	_, first, _ := s.Scan()
 	open := []token.Token{first} // the delimiters not closed, the call's parenthesis first
-	count, start := 0, 1         // tokens of the argument being read, and where it starts
+	held, start := false, 1      // whether the argument being read holds a token, and where it starts
 	for {
 		pos, tok, _ := s.Scan()
-		switch tok {
-		case token.EOF:
-			return list, false
-		case token.LPAREN, token.LBRACK, token.LBRACE:
-			open = append(open, tok)
-		case token.RPAREN, token.RBRACK, token.RBRACE:
-			if last := len(open) - 1; last < 0 || open[last] != closing[tok] {
-				list.refused = true
-			} else {
-				open = open[:last]
-			}
-			if tok == token.RPAREN && len(open) == 0 {
-				// The parenthesis that closes the call.
-				end := at + file.Offset(pos)
-				list.args, list.tokens = append(list.args, source[at+start:end]), append(list.tokens, count)
-				list.finish()
-				return list, true
-			}
-			continue
-		case token.COMMA:
-			if len(open) == 1 {
-				end := at + file.Offset(pos)
-				list.args, list.tokens = append(list.args, source[at+start:end]), append(list.tokens, count)
-				count, start = 0, end+1-at
-			}
-			continue
-		case token.SEMICOLON:
-			// A semicolon between the arguments refuses the list. One
-			// inside an argument, as between the fields of a struct, is
-			// Go's.
-			if len(open) == 1 {
-				list.refused = true
-			}
-			continue
-		}
-		count++
-	}
-}
-
-// withoutComments blanks the comments of a text, as Go's scanner finds
-// them, and keeps its length, so that a number or a name is read past a
-// comment.
-func withoutComments(text string) string {
-	file := token.NewFileSet().AddFile("", -1, len(text))
-	var s scanner.Scanner
-	s.Init(file, []byte(text), nil, scanner.ScanComments)
-	blanks := []byte(text)
-	for {
-		pos, tok, lit := s.Scan()
-		if tok == token.EOF {
-			return string(blanks)
-		}
-		if tok == token.COMMENT {
-			from := file.Offset(pos)
-			to := min(from+len(lit), len(blanks))
-			for i := from; i < to; i++ {
-				if blanks[i] != '\n' {
-					blanks[i] = ' '
+		switch {
+		case tok == token.EOF:
+			return list, 0, false
+		case tok == token.COMMA && len(open) == 1:
+			// A comma that separates two arguments of the call.
+			sep := at + file.Offset(pos)
+			list.args, list.written = append(list.args, source[at+start:sep]), append(list.written, held)
+			held, start = false, sep+1-at
+		case tok == token.RPAREN && len(open) == 1:
+			// The parenthesis that closes the call.
+			end = at + file.Offset(pos) + 1
+			list.args, list.written = append(list.args, source[at+start:end-1]), append(list.written, held)
+			list.finish()
+			return list, end, true
+		default:
+			held = true
+			switch tok {
+			case token.LPAREN, token.LBRACK, token.LBRACE:
+				open = append(open, tok)
+			case token.RPAREN, token.RBRACK, token.RBRACE:
+				if open[len(open)-1] != closing[tok] {
+					list.refused = true
+				} else {
+					open = open[:len(open)-1]
 				}
+			case token.SEMICOLON:
+				// A semicolon between the arguments refuses the list. One
+				// inside an argument, as between the fields of a struct,
+				// is Go's.
+				if len(open) == 1 {
+					list.refused = true
+				}
+			case token.INC, token.DEC:
+				// Go has no operand for ++ and -- in an argument list.
+				list.refused = true
 			}
 		}
 	}
@@ -2639,8 +2645,9 @@ func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 		{"rrn.Born" + "On(+2093, 11, 18)", before2094},
 		{"rrn.Born" + "On(-2093, 11, 18)", ""}, // a year below 1900
 		{"rrn.Born" + "InYear(+2093, 17)", before2094},
-		// A comment before the year is not read. Among the other arguments
-		// it leaves a number a number, and makes the rest unknown.
+		// A comment before the year is not read. Among the other arguments it
+		// is left out, wherever it stands: a number keeps its value and a
+		// month its name; anything else is unknown.
 		{"rrn.Born" + "On( /* c */ 2093, 11, 18)", ""},
 		{"rrn.Born" + "On(2093, 11 /* c */, 18)", before2094},
 		{"rrn.Born" + "On(2093, /* c */ 11, 18)", before2094},
@@ -2675,8 +2682,9 @@ func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 		// A parenthesis inside a comment or a string is no delimiter: the
 		// list is read as Go reads it.
 		{"rrn.Born" + "On(2093, 9 /* ) */, 17)", before2094},
-		{"rrn.Born" + "On(2093, /* ) */ 0, 17)", ""}, // the month is 0: no number
-		{"rrn.Born" + "On(2093, 9, days[\"]\"])", before2094},
+		{"rrn.Born" + "On(2093, /* ) */ 0, 17)", ""},          // the month is 0: no number
+		{"rrn.Born" + "On(2093, 9, days[\")\"])", before2094}, // a closing parenthesis inside a string
+		{"rrn.Born" + "On(2093, 9, days[\"]\"])", before2094}, // a closing bracket inside a string
 		// A newline after the last argument: a call with a comma before it,
 		// and no call without one, nor with a line comment before it.
 		{"rrn.Born" + "On(2093, 11, 18,\n)", before2094},
@@ -2703,6 +2711,32 @@ func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 		{"rrn.Born" + "On(2093, /* note */ -1, 17)", ""},      // the month is -1
 		{"rrn.Born" + "On(2093, time.April /* c */, 31)", ""}, // April has no 31st
 		{"rrn.Born" + "On(2093, time.April /* c */, 30)", before2094},
+		{"rrn.Born" + "On(2093, time./* c */April, 31)", ""}, // a comment inside a month's name: April has no 31st
+		{"rrn.Born" + "On(2093, time./* c */April, 30)", before2094},
+		// A carriage return inside a comment is no token either.
+		{"rrn.Born" + "On(2093, /* a\rb */ -1, 17)", ""}, // the month is -1
+		{"rrn.Born" + "On(2093, /* a\rb */ 9, 17)", before2094},
+		{"rrn.Born" + "On(2093, time.April /* a\rb */, 31)", ""}, // April has no 31st
+		{"rrn.Born" + "On(2093, 9, // a\rb\n17)", before2094},    // a line comment after a comma
+		{"rrn.Born" + "On(2093, 9, 17, /* a\rb */)", before2094},
+		// A line comment after an argument and before its comma: the newline
+		// ends a statement there, and Go refuses the call.
+		{"rrn.Born" + "On(2093, 9 // c\n, 17)", ""},
+		// Signs are tokens of their own: a second one negates again. The
+		// operators Go writes with two of them, -- and ++, have no operand
+		// in an argument list: Go refuses the call.
+		{"rrn.Born" + "On(2093, - -1, 17)", before2094}, // January the 17th
+		{"rrn.Born" + "On(2093, --1, 17)", ""},
+		{"rrn.Born" + "On(2093, ---1, 17)", ""},
+		{"rrn.Born" + "On(2093, ++9, 17)", ""},
+		{"rrn.Born" + "On(2093, 9, 17--)", ""},
+		// An expression that starts with a number the port refuses is no
+		// number the scan knows, and counts.
+		{"rrn.Born" + "On(2093, 13 + m, 17)", before2094},
+		// A month's name in brackets is no name the scan knows.
+		{"rrn.Born" + "On(2093, (time.April), 31)", before2094},
+		{"rrn.Born" + "On(2093, m.April, 31)", before2094}, // a field named April: no name the scan knows
+		{"rrn.Born" + "On(2093, - -13, 17)", ""},           // 13 with two signs: a month outside the calendar
 		// A form feed is not Go's whitespace.
 		{"rrn.Born" + "On(2093,\f9, 17)", ""},
 		{"rrn.Born" + "On(\f2093, 9, 17)", ""},
@@ -2736,6 +2770,19 @@ func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 	// lines, in a guide.
 	if got := len(birthdayProblems(quiet[0]+"\n"+quiet[1], false, 2094)); got != 0 {
 		t.Errorf("the scan flags %d calls in prose", got)
+	}
+	// In a test file, a call is kept from its name to the parenthesis that
+	// closes it, as it is written.
+	for i, c := range []struct{ source, call string }{
+		{"rrn.Create(rrn.Born" + "On(2093, 9, 17,), 3, rrn.KindRijksregisternummer)", "Born" + "On(2093, 9, 17,)"},
+		{"b := rrn.Born" + "On (\n\t2093, // y\n\ttime.September /* m */, 17,\n)", "Born" + "On (\n\t2093, // y\n\ttime.September /* m */, 17,\n)"},
+		{"rrn.Create(rrn.Born" + "InYear(2093, 0x63), 3, rrn.KindRijksregisternummer)", "Born" + "InYear(2093, 0x63)"},
+		{"_ = rrn.Born" + "Unknown(99 /* d */)", "Born" + "Unknown(99 /* d */)"},
+	} {
+		found := birthdayProblems(c.source, true, 2094)
+		if len(found) != 1 || found[strings.Index(c.source, "Born")].call != c.call {
+			t.Errorf("in a test file, the call of row %d is not kept as it is written", i)
+		}
 	}
 }
 
@@ -2790,6 +2837,38 @@ func TestTheReadingOfANumberStaysInsideInt64(t *testing.T) {
 		{"-0xFFFFFFFFFFFFFFFF", arg{kind: argNever}},
 		{"0x10000000000000000", arg{kind: argNever}},
 		{"-0x10000000000000000", arg{kind: argNever}},
+	} {
+		if got := intLiteral(c.text); got != c.want {
+			t.Errorf("the text of row %d is not read as it should be", i)
+		}
+	}
+}
+
+// TestANumberIsReadAsGoReadsIt holds what the scan makes of an argument's
+// text: one integer literal, with signs or without, comments left out
+// wherever they stand, and nothing else.
+func TestANumberIsReadAsGoReadsIt(t *testing.T) {
+	for i, c := range []struct {
+		text string
+		want arg
+	}{
+		{"9", arg{value: 9, kind: argNumber}},
+		{"\t9\n", arg{value: 9, kind: argNumber}},
+		{"+9", arg{value: 9, kind: argNumber}},
+		{"-9", arg{value: -9, kind: argNumber}},
+		{"- -9", arg{value: 9, kind: argNumber}},
+		{"+-9", arg{value: -9, kind: argNumber}},
+		{"/* c */ -9", arg{value: -9, kind: argNumber}},
+		{"-\t-9", arg{value: 9, kind: argNumber}},
+		{"9 /* a\rb */", arg{value: 9, kind: argNumber}},
+		{"9 // a\rb\n", arg{value: 9, kind: argNumber}},
+		{"9;", arg{}},
+		{"9 8", arg{}},
+		{"9 +", arg{}},
+		{"--9", arg{}},
+		{"++9", arg{}},
+		{"", arg{}},
+		{"/* c */", arg{}},
 	} {
 		if got := intLiteral(c.text); got != c.want {
 			t.Errorf("the text of row %d is not read as it should be", i)
