@@ -72,7 +72,7 @@ func TestBornUnknownIsThe1900Base(t *testing.T) {
 		}
 	}
 	// It rejects what the others reject.
-	if _, err := Create(BornUnknown(100), 997, KindRijksregisternummer); !is(err, ErrInvalidDate) { // privacy-scan: makes no number, 1 call: day digits 100 are refused with ErrInvalidDate
+	if _, err := Create(BornUnknown(100), 997, KindRijksregisternummer); !is(err, ErrInvalidDate) {
 		t.Errorf("day digits 100: %v", err)
 	}
 }

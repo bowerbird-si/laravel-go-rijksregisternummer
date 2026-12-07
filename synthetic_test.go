@@ -66,12 +66,16 @@ import (
 //     code, not as text in a string, and its count must be the number of calls
 //     on its line. In a file that is not Go it has no authority, and the
 //     text a symbolic link points to is not Go code, whatever the link's
-//     name. In a test file every call counts, as long as no parenthesis
-//     stands among its arguments. In any other file, a guide or the README,
-//     a Go call counts when all its arguments are literals, and PHP's create
-//     counts with a date literal: what it flags there is judged from the
-//     inputs, as PHP would read them and by the owner's rule, with the kind
-//     the call writes or PHP's default, without a number being worked out.
+//     name. A number is read as Go reads an integer literal, in any base it
+//     is written in. In a test file every call counts, as long as no
+//     parenthesis stands among its arguments and its year starts with a
+//     digit; an argument that is no literal is taken for a value the port
+//     accepts. In any other file, a guide or the README, a Go call counts
+//     when all its arguments are integer literals, and its month may be the
+//     name of a month; PHP's create counts with a date literal. What is
+//     flagged in a guide is judged from the inputs, as PHP would read them
+//     and by the owner's rule, with the kind the call writes or PHP's
+//     default, without a number being worked out.
 //
 // A number-shaped value is 11 digits in a row, the yy.mm.dd-nnn.cc form, or,
 // inside a longer run, 11 digits with the check digits the format computes;
@@ -1309,28 +1313,34 @@ func rangeStart(r rune) rune {
 	return r
 }
 
-// docMonth is a month written as a literal in a guide: a number in decimal
-// digits, a number in hexadecimal with its underscores, or the name Go's
-// time package gives it, with time. before it or without.
-const docMonth = `(?:0[xX][0-9A-Fa-f](?:_?[0-9A-Fa-f])*|[0-9]+|(?:time\.)?(?:January|February|March|April|May|June|July|August|September|October|November|December))`
+// goInt is an integer literal as Go writes it, without a sign: hexadecimal,
+// binary or octal with its base prefix, octal with a leading 0, or decimal.
+// An underscore may follow the base prefix, or stand between digits.
+const goInt = `(?:0[xX]_?[0-9A-Fa-f](?:_?[0-9A-Fa-f])*|0[bB]_?[01](?:_?[01])*|0[oO]_?[0-7](?:_?[0-7])*|0_?[0-7](?:_?[0-7])*|[1-9][0-9]*(?:_[0-9]+)*|0)`
+
+// docMonth is a month written as a literal in a guide: an integer literal as
+// Go writes it, or the name Go's time package gives it, with time. before it
+// or without.
+const docMonth = `(?:` + goInt + `|(?:time\.)?(?:January|February|March|April|May|June|July|August|September|October|November|December))`
 
 var (
 	// The name of a call and its opening parenthesis may have blanks between
 	// them: Go and PHP read a call that is written so.
 	//
 	// In a test file, every call that builds a birthday counts, whatever its
-	// other arguments are, as long as no parenthesis stands among them. The
-	// year must be written in decimal digits.
-	testBorn       = regexp.MustCompile(`\bBorn(On|InYear)[ \t]*\(\s*([0-9]+)\s*,\s*([^()]*?)\s*\)`)
+	// other arguments are, as long as no parenthesis stands among them and
+	// its year starts with a digit. Prose that puts a name in the place of
+	// the year is not one.
+	//
+	// In any other file, a Go call counts when every argument is an integer
+	// literal as Go writes it, and the month may be the name of a month.
+	// Prose that names the functions, with a parameter or a variable in the
+	// place of an argument, is not one.
+	testBorn       = regexp.MustCompile(`\bBorn(On|InYear)[ \t]*\(\s*([0-9][^(),]*?)\s*,\s*([^()]*?)\s*\)`)
 	testBornUnkown = regexp.MustCompile(`\bBornUnknown[ \t]*\(\s*([^()]*?)\s*\)`)
-	// In any other file, a Go call counts when every argument is a literal:
-	// an example that makes a number, with the year and the day in decimal
-	// digits and the month as a number or as the name of a month. Prose that
-	// names the functions, with a parameter or a variable in the place of an
-	// argument, is not one.
-	docBornOn      = regexp.MustCompile(`\bBornOn[ \t]*\(\s*([0-9]+)\s*,\s*(` + docMonth + `)\s*,\s*([0-9]+)\s*\)`)
-	docBornInYear  = regexp.MustCompile(`\bBornInYear[ \t]*\(\s*([0-9]+)\s*,\s*([0-9]+)\s*\)`)
-	docBornUnknown = regexp.MustCompile(`\bBornUnknown[ \t]*\(\s*[0-9]+\s*\)`)
+	docBornOn      = regexp.MustCompile(`\bBornOn[ \t]*\(\s*(` + goInt + `)\s*,\s*(` + docMonth + `)\s*,\s*(` + goInt + `)\s*\)`)
+	docBornInYear  = regexp.MustCompile(`\bBornInYear[ \t]*\(\s*(` + goInt + `)\s*,\s*(` + goInt + `)\s*\)`)
+	docBornUnknown = regexp.MustCompile(`\bBornUnknown[ \t]*\(\s*(` + goInt + `)\s*\)`)
 	// PHP's create, with a date literal and, when written, a sequence and a
 	// type: the type as the text up to the next comma or parenthesis, an
 	// opening one included. A type that is a call or a bracketed name is cut
@@ -1347,10 +1357,12 @@ type birthdayProblem struct {
 
 // birthdayProblems gives where source builds a birthday the port makes a
 // number of, from a date before firstSafe or from an unknown year, with the
-// call and the category. An argument that is not a literal is assumed to be
-// one the port accepts. A year outside 1900 to 2099, a month outside the
-// calendar and a date that does not exist are refused by the port, so they
-// make no number.
+// call and the category. A number is read as Go reads an integer literal. An
+// argument that is no literal is taken for a value the port accepts, unless
+// another argument makes the port refuse the birthday whatever it is: a year
+// outside 1900 to 2099, a month outside the calendar, or a day the kind
+// cannot have. A date that does not exist makes no number, and neither does
+// a number written so that Go refuses the file.
 //
 // In a test file every call counts, as long as no parenthesis stands among
 // its arguments. In any other file, a Go call counts when all its arguments
@@ -1361,81 +1373,67 @@ func birthdayProblems(source string, testFile bool, firstSafe int) map[int]birth
 	before := fmt.Sprintf("is a birthday built from a date before %d, which the register assigns numbers for", firstSafe)
 	unknown := "is a birthday built from an unknown year: those series are in use"
 
-	literal := func(text string) int {
-		text = strings.TrimSpace(text)
-		if text == "" {
-			return -1
+	monthOf := func(token string) arg {
+		token = strings.TrimSpace(token)
+		names := []string{token}
+		if rest, ok := strings.CutPrefix(token, "time."); ok {
+			names = append(names, rest)
 		}
-		for i := range len(text) {
-			if !isDigit(text[i]) {
-				return -1
+		for _, name := range names {
+			for m := 1; m <= 12; m++ {
+				if time.Month(m).String() == name {
+					return arg{value: int64(m), kind: argNumber}
+				}
 			}
 		}
-		return atoi(text)
+		return intLiteral(token)
 	}
-	monthOf := func(token string) int {
-		token = strings.TrimPrefix(strings.TrimSpace(token), "time.")
-		if n := literal(token); n >= 0 {
-			return n
-		}
-		// A number in hexadecimal, as Go writes it, with its underscores. One
-		// outside 1 to 12 is a month outside the calendar, as it is for the
-		// port: one too large for 64 bits too. A text that is no such number is
-		// an expression, and stays unknown.
-		if strings.HasPrefix(token, "0x") || strings.HasPrefix(token, "0X") {
-			n, err := strconv.ParseUint(token, 0, 64)
-			if errors.Is(err, strconv.ErrSyntax) {
-				return -1
-			}
-			if err != nil || n > 12 {
-				return 1 << 20
-			}
-			return int(n)
-		}
-		for m := 1; m <= 12; m++ {
-			if time.Month(m).String() == token {
-				return m
-			}
-		}
-		return -1
-	}
-	// makesANumber says whether the port makes a number of this birthday. An
-	// argument written as -1 is not a literal, and is assumed to be accepted,
-	// unless another argument makes the port refuse the birthday whatever it
-	// is: a month outside the calendar, or a day no month has.
-	makesANumber := func(kind string, year, month, day int) bool {
-		switch {
-		case year == 0:
-			return kind == "InYear"
-		case year < 1900 || year > 2099:
+	// makesANumber says whether the port makes a number of this birthday.
+	// What the port refuses for every value of the other arguments comes
+	// first. What is left is a real date, or a birthday with an argument the
+	// scan does not know, which is taken for one the port accepts.
+	makesANumber := func(kind string, year, month, day arg) bool {
+		if year.kind == argNever || month.kind == argNever || day.kind == argNever {
 			return false
-		case kind == "InYear":
-			return day < 0 || day >= 0 && day <= 99
-		case month >= 0 && (month < 1 || month > 12):
+		}
+		if year.kind == argNumber && (year.value < 1900 || year.value > 2099) {
 			return false
-		case day > 31:
+		}
+		if kind == "InYear" {
+			// Day digits, 0 to 99, for a month that is not known.
+			return day.kind != argNumber || day.value >= 0 && day.value <= 99
+		}
+		if month.kind == argNumber && (month.value < 1 || month.value > 12) {
 			return false
-		case month < 0, day < 0:
+		}
+		if day.kind == argNumber && (day.value < 1 || day.value > 31) {
+			return false
+		}
+		if month.kind == argUnknown || day.kind == argUnknown {
 			return true
 		}
-		return realDate(year, month, day)
+		return realDate(int(year.value), int(month.value), int(day.value))
 	}
 	born := func(where []int, kind, yearText, monthAndDay string) {
-		month, day := -1, -1
+		year := intLiteral(yearText)
+		month, day := arg{}, arg{}
 		if kind == "On" {
 			if parts := strings.Split(monthAndDay, ","); len(parts) == 2 {
-				month, day = monthOf(parts[0]), literal(parts[1])
+				month, day = monthOf(parts[0]), intLiteral(parts[1])
 			}
 		} else {
-			day = literal(monthAndDay)
+			day = intLiteral(monthAndDay)
 		}
-		year, _ := strconv.Atoi(yearText)
-		if (year == 0 || year < firstSafe) && makesANumber(kind, year, month, day) {
-			category := before
-			if year == 0 {
-				category = unknown
-			}
-			found[where[0]] = birthdayProblem{source[where[0]:where[1]], category}
+		if year.value < int64(firstSafe) && makesANumber(kind, year, month, day) {
+			found[where[0]] = birthdayProblem{source[where[0]:where[1]], before}
+		}
+	}
+	// The day of a birthday of an unknown year: digits 0 to 99, in the
+	// series of the year 1900.
+	bornUnknown := func(where []int, dayText string) {
+		year := arg{value: 1900, kind: argNumber}
+		if makesANumber("InYear", year, arg{}, intLiteral(dayText)) {
+			found[where[0]] = birthdayProblem{source[where[0]:where[1]], unknown}
 		}
 	}
 	if testFile {
@@ -1443,7 +1441,7 @@ func birthdayProblems(source string, testFile bool, firstSafe int) map[int]birth
 			born(where, source[where[2]:where[3]], source[where[4]:where[5]], source[where[6]:where[7]])
 		}
 		for _, where := range testBornUnkown.FindAllStringSubmatchIndex(source, -1) {
-			found[where[0]] = birthdayProblem{source[where[0]:where[1]], unknown}
+			bornUnknown(where, source[where[2]:where[3]])
 		}
 	} else {
 		for _, where := range docBornOn.FindAllStringSubmatchIndex(source, -1) {
@@ -1453,7 +1451,7 @@ func birthdayProblems(source string, testFile bool, firstSafe int) map[int]birth
 			born(where, "InYear", source[where[2]:where[3]], source[where[4]:where[5]])
 		}
 		for _, where := range docBornUnknown.FindAllStringSubmatchIndex(source, -1) {
-			found[where[0]] = birthdayProblem{source[where[0]:where[1]], unknown}
+			bornUnknown(where, source[where[2]:where[3]])
 		}
 	}
 	for _, where := range phpCreateCall.FindAllStringSubmatchIndex(source, -1) {
@@ -1668,6 +1666,80 @@ func atoiOrZero(d string) (int, bool) {
 		}
 	}
 	return atoi(d), true
+}
+
+// argKind says how the scan takes an argument of a birth call.
+type argKind int
+
+const (
+	// argUnknown is no integer literal: a name, or an expression. The scan
+	// takes it for a value the port accepts, unless another argument makes
+	// the port refuse the birthday whatever it is.
+	argUnknown argKind = iota
+	// argNumber is an integer literal, with the value Go gives it.
+	argNumber
+	// argNever is a text that looks like a number and is no integer literal
+	// Go accepts, or one too large for 64 bits. Go refuses the file, so the
+	// port makes no number of it.
+	argNever
+)
+
+// arg is an argument of a birth call as the scan reads it. Its zero value is
+// unknown.
+type arg struct {
+	value int64
+	kind  argKind
+}
+
+// intLiteral reads an argument of a birth call as Go reads an integer
+// literal, with a sign or without, with Go's own scanner. A literal that
+// fills the text is a number in the base its spelling gives it: 014 is 12,
+// and 0x_9 is 9. A text that is no such literal, an expression or a name, is
+// unknown. A text that starts like one and is none, 08 or 0x, or one too
+// large for 64 bits, makes no number: Go refuses the file.
+func intLiteral(text string) arg {
+	text = strings.TrimSpace(text)
+	negative := false
+	if len(text) > 1 && (text[0] == '+' || text[0] == '-') {
+		negative, text = text[0] == '-', text[1:]
+	}
+	if text == "" {
+		return arg{}
+	}
+	refused := false
+	var s scanner.Scanner
+	s.Init(token.NewFileSet().AddFile("", -1, len(text)), []byte(text), func(token.Position, string) { refused = true }, 0)
+	if _, tok, lit := s.Scan(); tok == token.INT {
+		lone, done := true, false
+		for !done {
+			_, next, semicolon := s.Scan()
+			switch {
+			case next == token.EOF:
+				done = true
+			case next == token.SEMICOLON && semicolon == "\n":
+				// Go inserts a semicolon after a literal at the end.
+			default:
+				lone, done = false, true
+			}
+		}
+		if lone {
+			if refused {
+				return arg{kind: argNever}
+			}
+			n, err := strconv.ParseUint(lit, 0, 64)
+			if errors.Is(err, strconv.ErrRange) {
+				return arg{kind: argNever}
+			}
+			if err == nil {
+				value := int64(n)
+				if negative {
+					value = -value
+				}
+				return arg{value: value, kind: argNumber}
+			}
+		}
+	}
+	return arg{}
 }
 
 // lineColumn gives the 1-based line and column of a byte offset.
@@ -2248,7 +2320,7 @@ func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 		{"rrn.Create(rrn.Born" + "InYear(2093, 99), 3, rrn.KindRijksregisternummer)", before2094},
 		// A birth expression alone: no sequence, so no recipe.
 		{"rrn.Born" + "Unknown(" + main.Value[4:6] + ")", unknown},
-		{"rrn.Born" + "InYear(0, " + main.Value[4:6] + ")", unknown},
+		{"rrn.Born" + "InYear(0, " + main.Value[4:6] + ")", ""}, // a year of 0 is outside 1900 to 2099
 		// PHP's create with a birthday only, or with a sequence the register
 		// never assigns: nothing is worked out.
 		{"cre" + "ate('0000-00-" + main.Value[4:6] + "')", "makes a number of the series for an unknown birth year, which the register assigns"},
@@ -2284,6 +2356,21 @@ func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 		{"rrn.Born" + "On(2093, 0x0_9, 17)", before2094},       // with an underscore, as Go writes a number
 		{"rrn.Born" + "On(2093, 0x1_3, 17)", ""},               // 19 with an underscore: a month outside the calendar
 		{"rrn.Born" + "On(2093, 0x10000000000000000, 17)", ""}, // too large for 64 bits: a month outside the calendar
+		// As Go reads a number: octal with a leading 0, binary, and an
+		// underscore after the base prefix.
+		{"rrn.Born" + "On(2093, 014, 17)", before2094},
+		{"rrn.Born" + "On(2093, time.January, 037)", before2094},
+		{"rrn.Born" + "On(2093, 0b1001, 17)", before2094},
+		{"rrn.Born" + "On(0x82d, 0X_A, 17)", before2094},
+		{"rrn.Born" + "On(2093, 08, 17)", ""},            // no literal Go accepts: no number
+		{"rrn.Born" + "On(2093, 0x1 + 8, 17)", ""},       // an expression: in a guide, that is no call
+		{"rrn.Born" + "Unknown(0143)", unknown},          // 99: the series of an unknown year
+		{"rrn.Born" + "Unknown(0144)", ""},               // 100: no number
+		{"rrn.Born" + "InYear(04055, 0143)", before2094}, // 2093 and 99
+		{"rrn.Born" + "InYear(2093, 0144)", ""},          // 100: day digits above 99
+		{"rrn.Born" + "On(2093, 9, 0x11)", before2094},   // the 17th, in hexadecimal
+		{"rrn.Born" + "InYear(2093, 0x63)", before2094},  // 99, in hexadecimal
+		{"rrn.Born" + "Unknown(0x63)", unknown},          // 99, in hexadecimal
 	} {
 		got := birthdayProblems(c.call, false, 2094)
 		gotCategory := ""
@@ -2303,13 +2390,13 @@ func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 		{"rrn.Born" + "On(" + "2093" + ", m, d)", before2094},
 		{"rrn.Born" + "On(2093, time.September, 17)", before2094},
 		{"rrn.Born" + "InYear(2093, day)", before2094},
-		{"rrn.Born" + "On(2100, m, d)", ""},              // the port refuses the year
-		{"rrn.Born" + "On(2093, time.February, 30)", ""}, // and a date that does not exist
-		{"rrn.Born" + "InYear(2093, 100)", ""},           // and day digits above 99
-		{"rrn.Born" + "On(2093, 13, 17)", ""},            // and a month outside the calendar
-		{"rrn.Born" + "On(0, time.January, 1)", ""},      // and a year of 0 with a month
-		{"rrn.Born" + "Unknown(day)", unknown},           // a symbolic day: no recipe
-		{"rrn.Born" + "InYear(0, day)", unknown},
+		{"rrn.Born" + "On(2100, m, d)", ""},                         // the port refuses the year
+		{"rrn.Born" + "On(2093, time.February, 30)", ""},            // and a date that does not exist
+		{"rrn.Born" + "InYear(2093, 100)", ""},                      // and day digits above 99
+		{"rrn.Born" + "On(2093, 13, 17)", ""},                       // and a month outside the calendar
+		{"rrn.Born" + "On(0, time.January, 1)", ""},                 // and a year of 0 with a month
+		{"rrn.Born" + "Unknown(day)", unknown},                      // a symbolic day: no recipe
+		{"rrn.Born" + "InYear(0, day)", ""},                         // a year of 0 is outside 1900 to 2099
 		{"rrn.Born" + "On (2093, m, d)", before2094},                // blanks before the parenthesis
 		{"rrn.Born" + "On(2093, monthVar, 17)", before2094},         // a month that is no literal counts here
 		{"rrn.Born" + "Unknown (" + main.Value[4:6] + ")", unknown}, // blanks there too
@@ -2322,6 +2409,27 @@ func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 		{"rrn.Born" + "On(2093, 0x10000000000000000, 17)", ""},      // too large for 64 bits: a month outside the calendar
 		{"rrn.Born" + "On(2093, 0x100000000, day)", ""},             // a month outside the calendar, whatever the day is
 		{"rrn.Born" + "On(2093, m, 32)", ""},                        // a day no month has, whatever the month is
+		// As Go reads a number: octal with a leading 0, binary, and an
+		// underscore after the base prefix.
+		{"rrn.Born" + "On(2093, 014, 17)", before2094},
+		{"rrn.Born" + "On(2093, time.January, 037)", before2094},
+		{"rrn.Born" + "On(2093, 0b1001, 17)", before2094},
+		{"rrn.Born" + "On(0x82d, 0X_A, 17)", before2094},
+		{"rrn.Born" + "On(2093, 08, 17)", ""},                                // no literal Go accepts: no number
+		{"rrn.Born" + "On(2093, 0x10000000000000000 >> 61, 17)", before2094}, // an expression: it counts here
+		{"rrn.Born" + "On(2093, m, 0)", ""},                                  // day 0: no month has it, whatever the month is
+		{"rrn.Born" + "On(2093, m, 040)", ""},                                // 32: a day no month has
+		{"rrn.Born" + "On(2093, m, 037)", before2094},                        // the 31st: some month has it
+		{"rrn.Born" + "On(2093, 015, day)", ""},                              // 13: a month outside the calendar, whatever the day is
+		{"rrn.Born" + "On(2093, -1, 17)", ""},                                // a month below 1, with a sign
+		{"rrn.Born" + "InYear(04055, 0143)", before2094},                     // 2093 and 99, as Go reads them
+		{"rrn.Born" + "InYear(2093, 0144)", ""},                              // 100: day digits above 99
+		{"rrn.Born" + "InYear(2093 + 7, day)", before2094},                   // a year that is an expression counts here
+		{"rrn.Born" + "InYear(yearVar, 17)", ""},                             // a year that is a name: the call is not read
+		{"rrn.Born" + "Unknown(0143)", unknown},                              // 99: the series of an unknown year
+		{"rrn.Born" + "Unknown(0144)", ""},                                   // 100: no number
+		{"rrn.Born" + "Unknown(-1)", ""},                                     // a day below 0, with a sign
+		{"rrn.Born" + "On(2093, 10, 0x1f)", before2094},                      // the 31st, in hexadecimal
 	} {
 		got := birthdayProblems(c.call, true, 2094)
 		gotCategory := ""
@@ -2336,6 +2444,39 @@ func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 	// lines, in a guide.
 	if got := len(birthdayProblems(quiet[0]+"\n"+quiet[1], false, 2094)); got != 0 {
 		t.Errorf("the scan flags %d calls in prose", got)
+	}
+}
+
+// TestTheGuideAndGoReadAnIntegerAlike holds the spelling of an integer a
+// guide may hold to what Go reads. Over every text of up to five characters
+// made of digits, the base prefixes, a letter and the underscore, the
+// pattern takes exactly the texts Go reads as one integer literal, and the
+// reading of an argument takes those, and only those, for numbers.
+func TestTheGuideAndGoReadAnIntegerAlike(t *testing.T) {
+	spelling := regexp.MustCompile(`^` + goInt + `$`)
+	const alphabet = "0189xboaF_"
+	text := make([]byte, 5)
+	seen := 0
+	var visit func(n int)
+	visit = func(n int) {
+		for i := 0; i < len(alphabet); i++ {
+			text[n-1] = alphabet[i]
+			one := string(text[:n])
+			seen++
+			_, err := strconv.ParseUint(one, 0, 64)
+			number := intLiteral(one).kind == argNumber
+			if spelling.MatchString(one) != (err == nil) || number != (err == nil) {
+				t.Errorf("combination %d, of %d characters, is not read alike", seen, n)
+				return
+			}
+			if n < len(text) {
+				visit(n + 1)
+			}
+		}
+	}
+	visit(1)
+	if seen != 111110 {
+		t.Errorf("the texts checked number %d, want 111110", seen)
 	}
 }
 
