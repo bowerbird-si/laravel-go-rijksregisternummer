@@ -69,18 +69,20 @@ fmt.Println(n.Digits())      // 93091700377
 
 - `String`, `GoString`, `Format` and `LogValue` return `xx.xx.xx-xxx.xx`, and an empty string for the
   zero value. So `fmt` prints that for a `Number` it can reach, with every verb it hands to the
-  type, and `log/slog` logs it for a `Number` given as an attribute.
+  type, and `log/slog`'s built-in handlers log it for a `Number` given as an attribute.
 - `HumanFormat` returns `yy.mm.dd-nnn.cc` and `Digits` the 11 digits. Call them when the application
   means to use or send the number.
 - No error message and no panic of the package contains the input. `MustParse` panics with the
   error's message only.
 
-`fmt` prints the raw bytes where it does not reach the `Number`: with `%p` and `%w`, in what it
-prints for a verb a value cannot answer, such as `%s` given to a pointer inside a struct, and in an
-unexported field of another struct without a `Format` method. When the format string is not under
-your control, pass `n.String()`: no verb gets behind a string. And a value that holds a `Number` is
-marshaled as that value is marshaled: JSON of an enclosing struct, and `slog`'s JSON handler for one,
-write the number. Log such a value by its fields, or give it a `LogValue` method.
+`fmt` prints the raw bytes where it does not reach the `Number`: with `%w`, with `%p` on a value
+that holds the `Number`, in what it prints for a verb a value cannot answer, such as `%s` given to
+a pointer inside a struct, and in an unexported field of another struct without a `Format`
+method. When the format string is not under your control, pass `n.String()`: no verb gets behind a
+string. And a value that holds a `Number` is marshaled as that value is marshaled: JSON of an
+enclosing struct, and `slog`'s JSON handler for one, write the number. Log such a value by its
+fields, or give it a `LogValue` method. A log handler of your own writes the redacted form only if
+it resolves the attribute first: pass `n.String()` to it.
 [Security and privacy](security.md) lists both.
 
 ## Parse and check

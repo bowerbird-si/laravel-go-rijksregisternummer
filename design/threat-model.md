@@ -1,7 +1,8 @@
 # National register number threat model
 
 A Belgian national register number is personal data: it identifies a person and gives their birth date and
-gender. This file records what the package protects, how, and the tests that show it. The package reads a
+gender, where the number says what they are: the day, the month or the year can be unknown. This file
+records what the package protects, how, and the tests that show it. The package reads a
 fixed format of 11 digits with the standard library only: it has no secret, no storage and no network. The
 design is shared with laravel-rust-rijksregisternummer, which owns the test fixtures.
 
@@ -17,44 +18,58 @@ design is shared with laravel-rust-rijksregisternummer, which owns the test fixt
 ## Controls
 
 - **Printing and logging.** `String`, `GoString`, `Format` and `LogValue` give `xx.xx.xx-xxx.xx`, so
-  `fmt` prints that for a `Number` it can reach, with every verb it hands to the type, and
-  `log/slog` logs it for a `Number` given as an attribute (`redaction_test.go::TestFmtNeverPrintsANumber`,
-  `TestSlogNeverLogsANumber`). `HumanFormat` and `Digits` give the number to code that asks for it.
-  Where `fmt` does not reach the `Number` is listed below, and pinned by
+  `fmt` prints that for a `Number` it can reach, with every verb it hands to the type, and the
+  built-in handlers of `log/slog`, with any handler that resolves a `LogValuer` attribute, log it
+  for a `Number` given as an attribute (`redaction_test.go::TestFmtNeverPrintsANumber`,
+  `TestSlogNeverLogsANumber`). The zero value prints and logs as an empty string. A handler that
+  does not resolve attributes writes what it decides. `HumanFormat` and `Digits` give the number
+  to code that asks for it. Where `fmt` does not reach the `Number` is listed below, and pinned by
   `redaction_test.go::TestFmtPrintsRawBytesWhereItCannotReachTheNumber`.
 - **Errors and panics.** No error message contains the input: the sentinels have fixed messages, `Scan`
-  names the kind of a value it cannot read and never the value, and `MustParse` panics with the error's
-  message only (`rrn_test.go::TestErrorsNeverContainTheInput`,
-  `TestScanNamesTheKindNotTheValue`).
+  builds its error from the kind of a value it cannot read and never the value, and `MustParse`
+  panics with the error's message only (`privacy_test.go::TestErrorsNeverContainTheInput`,
+  `TestScanNamesTheKindNotTheValue`; the panic is exercised by `rrn_test.go::TestMustParse`).
 - **Intentional serialization.** `MarshalText` and `AppendText` write the human form, and `Value` writes
   the digits, for JSON and SQL. The docs say that a `Number` in a response or a column is a decision to
   send or keep personal data.
-- **The validation rule.** `rrnrule.Any` and `rrnrule.Digits` fail every value they cannot trust to be
-  the submitted text: a field typed `rrn.Number` bound from request input, a named string type with
+- **The validation rule.** When a rule runs, for a field that is present and not blank after the
+  middleware, `rrnrule.Any` and `rrnrule.Digits` fail every value they cannot trust to be the
+  submitted text: a field typed `rrn.Number` bound from request input, a named string type with
   `UnmarshalText`, and `json.Number` (`rrnrule/rule_test.go::TestTypesThatReadTextFail`,
   `TestTypedFieldInARequest`). Their default messages name the field only
   (`rrnrule/rule_test.go::TestMessages`).
 - **Query filters.** With `QueryInto`, `Any` fails a typed default as soon as the query has a parameter,
   and the request then loses data or fails. The guide says to bind the number as a `*string`, and what
   happens to the other parameters (`rrnrule/query_test.go`).
-- **Untrusted input.** `Parse` keeps at most 11 bytes in a fixed buffer and stops at the twelfth; every
-  other function checks the length before it reads. No input panics (`fuzz_test.go::FuzzParse`, whose
-  corpus runs in `scripts/kit ci`). `Clean` allocates what it keeps, not what it reads.
-- **The repository's numbers.** Every valid number in every tracked file, and in every file name,
-  is listed in the fixtures' `synthetic.json`, and every listed number follows the rule: a valid
-  number is for a birth year from 2090 to 2099, complete or not; every other is one the register
-  never assigns, for a wrong check digit, a sequence of 000 or 999, a month outside the four bands,
-  or a date that does not exist with a day of 31 or less. No tracked file builds a birthday from a
-  date before 2090, or from an unknown year, outside exceptions that give a reason. The check reads
-  the files without the package's parser and prints a place, never a number
-  (`synthetic_test.go::TestNoRealPersonsNumber`).
+- **Untrusted input.** `Parse` keeps at most 11 bytes that are not separators in a fixed buffer,
+  and reads on only to reject the twelfth. `ParseDigits` checks the length before it reads a
+  byte; `Format` returns a text that is not 11 ASCII digits as it is. `UnmarshalText` and `Scan`
+  read through them. None of these panics on any input (`fuzz_test.go::FuzzParse`, whose corpus
+  runs in `scripts/kit ci`; it covers the parsers, `Clean` and `Format`). `Clean` reads the whole
+  input and allocates what it keeps, so a long input costs time in its length and memory in what
+  is kept. A failing input that the fuzzing writes under `testdata/fuzz` is looked at as any
+  number here is, before it is committed.
+- **The repository's numbers.** Every number-shaped value in every tracked file, in every file
+  name and in the text of every symbolic link is listed in the fixtures' `synthetic.json`, and
+  every listed value follows the owner's rule: a valid number is for a birth year from 2090 to
+  2099, complete or not; every other is one the register never assigns, for a wrong check digit,
+  a sequence of 000 or 999, a month outside the four bands, or a date that does not exist with
+  a day of 1 to 31. Each number is what PHP's `create` makes of its inputs, and each derived
+  value what its named rule makes. No tracked file builds a birthday from a date before 2090, or
+  from an unknown year, outside lines marked as making no number, with their reason. The scan
+  reads the files as text, not through the package's parser and not with Go's syntax, and
+  reports a place and a category, never a number, a path that holds one, a key or a call
+  (`synthetic_test.go::TestNoRealPersonsNumber`, which the tests at the end of that file check). It does not
+  find a number split across lines, built at run time, or encoded in a way it does not decode.
 - **Supply chain.** The `rrn` package imports the standard library only. `rrnrule` adds
   `go.laravel.com`; `govulncheck` runs in `scripts/kit ci`.
 
 ## What the package does not protect
 
-- **`fmt` where it does not reach the `Number`.** It prints the raw bytes with `%p` and `%w`, in
-  its diagnostic for a verb a value cannot answer, such as `%s` given to a pointer inside a struct,
+- **`fmt` where it does not reach the `Number`.** It prints the raw bytes with `%w`, on the
+  `Number` or on any value that holds it by value, and with `%p` on a struct or an array that
+  holds it; `%p` on a pointer, a slice or a map prints an address. It prints them too in its
+  diagnostic for a verb a value cannot answer, such as `%s` given to a pointer inside a struct,
   and in an unexported field of another struct without a `Format` method. The guide says to pass
   `n.String()` when the format string is not under the application's control
   (`redaction_test.go::TestFmtPrintsRawBytesWhereItCannotReachTheNumber`).

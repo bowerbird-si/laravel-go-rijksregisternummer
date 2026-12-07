@@ -65,10 +65,10 @@ var (
 //
 // A Number is personal data. String, GoString and Format give
 // xx.xx.xx-xxx.xx, so fmt prints that for a Number it can reach, with every
-// verb it hands to the type; LogValue makes log/slog log the same for a
-// Number given as an attribute. fmt prints the raw bytes where it does not
-// reach the Number: Format and LogValue say where each stops. HumanFormat and
-// Digits give the number, and MarshalText writes it.
+// verb it hands to the type; LogValue makes log/slog's built-in handlers log
+// the same for a Number given as an attribute. fmt prints the raw bytes where
+// it does not reach the Number: Format and LogValue say where each stops.
+// HumanFormat and Digits give the number, and MarshalText writes it.
 type Number struct {
 	digits [11]byte
 }
@@ -161,9 +161,10 @@ func (n Number) IsZero() bool {
 const redacted = "xx.xx.xx-xxx.xx"
 
 // String returns xx.xx.xx-xxx.xx for a number and "" for the zero value. It
-// never returns the digits, so a Number in a log or an error message does not
-// give away a person's number. HumanFormat has the number. Format and
-// LogValue give the same.
+// never returns the digits, so a Number printed or logged as it is does not
+// give away a person's number. A value that holds a Number is printed as fmt
+// prints it: see Format. HumanFormat has the number. Format and LogValue give
+// the same.
 //
 // PHP's __toString and humanFormat return the number; String differs on purpose.
 func (n Number) String() string {
@@ -202,14 +203,17 @@ func (n Number) Format(f fmt.State, _ rune) {
 }
 
 // LogValue is what log/slog logs for a Number: what String prints, with the
-// text handler and with the JSON handler. Without it, slog would use
-// MarshalText and write the number.
+// built-in text handler and the built-in JSON handler, and with any handler
+// that resolves a LogValuer attribute before it writes. Without it, slog
+// would use MarshalText and write the number.
 //
 // slog calls it for a Number given as an attribute's value, a pointer
-// included. Any other value that holds a Number is logged as slog logs that
-// value: the text handler formats it with %+v, as fmt does, and so reaches
-// the Number; the JSON handler marshals it, and so writes the number. Log
-// such a value by its fields, or give it a LogValue method of its own.
+// included. A handler that does not resolve attributes decides itself what it
+// writes: pass n.String() to one. Any other value that holds a Number is
+// logged as slog logs that value: the text handler formats it with %+v, as
+// fmt does, and so reaches the Number; the JSON handler marshals it, and so
+// writes the number. Log such a value by its fields, or give it a LogValue
+// method of its own.
 func (n Number) LogValue() slog.Value {
 	return slog.StringValue(n.String())
 }

@@ -93,8 +93,9 @@ validation.
 holds one.
 
 **Cause.** `fmt` prints the raw bytes where it does not reach the `Number`: with the two verbs it
-keeps for itself, `%p` and `%w`; in what it prints for a verb a value cannot answer, such as `%s`
-given to a pointer inside a struct; and in an unexported field of another struct without a `Format`
+keeps for itself, `%w` for every value that holds the `Number` by value and `%p` for a struct or
+an array that holds it; in what it prints for a verb a value cannot answer, such as `%s` given to
+a pointer inside a struct; and in an unexported field of another struct without a `Format`
 method. A `String` method alone covers `%v`, `%s` and `%+v`.
 
 **Fix.** Use another verb. Give a struct with an unexported `Number` field a `Format` method, or

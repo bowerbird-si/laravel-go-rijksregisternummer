@@ -9,41 +9,55 @@ tests that hold each control, is in [`design/threat-model.md`](../design/threat-
 ## Trust boundaries
 
 - **Input.** A number arrives in a request body, a query string, a form, a database column or a
-  file. The application decides who may send one. The package reads it as text, or as 11 digits, and
-  rejects everything else with an error. No input makes it panic.
+  file. The application decides who may send one. The package reads it as text, or as 11 digits,
+  and rejects everything else with an error. The functions that read a value do not panic on any
+  input; `MustParse` panics on purpose, with the error's message.
 - **Output.** A number can leave through logs, error messages, error reports, responses, the
-  session and the database. The package keeps it out of the first two on its own. For the others,
-  the application decides, and the package says when it writes one.
+  session and the database. The package keeps a `Number` itself out of the first two. A value
+  that holds one, and a log handler the application supplies, are the application's. For the
+  rest, the application decides, and the package says when it writes one.
 
 ## What the package does
 
 - **It does not print a number by accident.** `fmt` gives `xx.xx.xx-xxx.xx` for a `Number` it can
   reach: as a value, through a pointer, in an exported field, in a slice or in a map, with every
-  verb it hands to the type. `log/slog` logs the same for a `Number` given as an attribute's value.
-  `HumanFormat` and `Digits` give the number to code that asks for it.
-- **Its errors do not name the input.** Every error is one of eight sentinels with a fixed message.
-  `Scan` names the kind of a value it cannot read, never the value. `MustParse` panics with the
-  error's message only.
-- **Its validation rules fail what they cannot trust.** `rrnrule.Any` and `rrnrule.Digits` fail every
-  value that is not the text that was submitted: a field typed `rrn.Number` bound from request input,
-  a named string type with `UnmarshalText`, and `json.Number`. Their default messages name the
-  field only.
+  verb it hands to the type. `log/slog`'s built-in handlers log the same for a `Number` given as
+  an attribute's value, and so does any handler that resolves a `LogValuer` attribute before it
+  writes; one that does not, decides itself what to write. The zero value prints and logs as an
+  empty string. `HumanFormat` and `Digits` give the number to code that asks for it.
+- **Its errors do not name the input.** The parsers and the constructors return one of eight
+  sentinels with a fixed message. `Scan` builds one error from the kind of a value it cannot
+  read, never from the value. `MustParse` panics with the error's message only.
+- **Its validation rules fail what they cannot trust, when they run.** A rule runs for a field
+  that is present and not blank; through a request, after the framework's `TrimStrings`
+  middleware. It then fails every value that is not the text that was submitted: a field typed
+  `rrn.Number` bound from request input, a named string type with `UnmarshalText`, and
+  `json.Number`. Their default messages name the field only.
 - **It checks its own numbers.** Every number in this repository is made up and listed in the test
-  fixtures' inventory. A test fails when a tracked file holds a valid number that the inventory does
-  not list, or when a listed number could be somebody's: a valid number here is for a birth date
-  nobody has yet, or is one the register never assigns. That guarantee is for a time: it is reviewed
-  before the first of those birth years.
+  fixtures' inventory. A test fails when a tracked file, a file name or the text of a symbolic
+  link holds a number-shaped value that the inventory does not list; when a listed number could
+  be somebody's; or when a file builds a birthday from a date before 2090 or from an unknown
+  year, outside lines that say they make no number, with their reason. A valid number here is
+  for a birth year from 2090 to 2099; every other is one the register never assigns, for one of
+  four reasons. The scan reads text, not Go's syntax, and reports a place and a category, never a
+  number. It does not find a number split across lines, built at run time, or written in a way
+  it does not decode. That guarantee is for a time: it is reviewed before the first of those
+  birth years.
 
 ## What the application must still do
 
-- **`fmt` where it does not reach the `Number`.** It prints the raw bytes with `%p` and `%w`, on
-  the `Number` or on any value that holds it, and in what it prints for a verb a value cannot
-  answer, such as `%s` given to a pointer inside a struct. It does the same for a `Number` in an
-  unexported field of another struct that has no `Format` method; a `String` method alone covers
-  `%v`, `%s` and `%+v`. Don't format a `Number`, or a value that holds one, with a format string
-  you don't control: pass `n.String()`.
-- **A value that holds a `Number`.** JSON of it, and `slog`'s JSON handler for it, write the number
-  through `MarshalText`. Log such a value by its fields, or give it a `LogValue` method.
+- **`fmt` where it does not reach the `Number`.** It prints the raw bytes with `%w`, on the
+  `Number` or on any value that holds it by value, and with `%p` on a struct or an array that
+  holds it; `%p` on a pointer, a slice or a map prints an address. It prints them too in what it
+  writes for a verb a value cannot answer, such as `%s` given to a pointer inside a struct. It
+  does the same for a `Number` in an unexported field of another struct that has no `Format`
+  method; a `String` method alone covers `%v`, `%s` and `%+v`. Don't format a `Number`, or a
+  value that holds one, with a format string you don't control: pass `n.String()`.
+- **A value that holds a `Number`.** JSON of it, and `slog`'s JSON handler for it, write the
+  number through `MarshalText`. Log such a value by its fields, or give it a `LogValue` method.
+- **A log handler of your own, or a logging boundary you don't control.** A handler receives a
+  `Number` attribute unresolved: it writes the redacted form only if it resolves the attribute
+  first. Pass `n.String()` there. It is a string, and nothing is done to it.
 - **A response or a column.** `MarshalText` writes the human form and `Value` the digits. A `Number`
   in a response is sent on purpose; one in a column is kept. Send and store it only where the
   application needs it, and for as long as it needs it.
