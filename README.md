@@ -103,7 +103,7 @@ reasons are in
   fails to compile, where PHP's `clean()` returns an empty string. PHP also takes `null`, which a Go
   `string` cannot hold.
 - **An impossible month is `false`, not an exception.** For a number whose check digits match but whose
-  month digits are outside 00-12, 20-32, 40-52 and 60-72, such as `83131700162`, PHP's `isValid()`
+  month digits are outside 00-12, 20-32, 40-52 and 60-72, such as `93131700110`, PHP's `isValid()`
   throws `FallenException`. Go's `ValidDigits` returns `false`, and `ParseDigits` returns
   `rrn.ErrInvalidMonth`.
 - **No trailing newline.** PHP's regular expression ends in `$`, which accepts one trailing newline:
@@ -150,7 +150,7 @@ There is nothing to configure. Import `github.com/bowerbird-si/laravel-go-rijksr
 The `rrn` package needs Go 1.27 or later and nothing else. Only `rrnrule` uses the framework.
 
 <!-- kit:counts -->
-70 tests · 185 PHP fixtures · 1 fuzz target (counted by `kit readme`)
+71 tests · 185 PHP fixtures · 1 fuzz target (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

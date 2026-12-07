@@ -105,7 +105,7 @@ register assigns the numbers of an unknown birth year too, so a made-up one can 
 
 | Input | PHP | Go |
 | --- | --- | --- |
-| `isValid('83131700162')`: check digits match, month 13 | Throws `FallenException` | `ValidDigits` is `false`; `ParseDigits` returns `rrn.ErrInvalidMonth` |
+| `isValid('93131700110')`: check digits match, month 13 | Throws `FallenException` | `ValidDigits` is `false`; `ParseDigits` returns `rrn.ErrInvalidMonth` |
 | `isValid("93091700377\n")` | `true` | `ValidDigits` is `false`; `ParseDigits` returns `rrn.ErrInvalidLength` |
 | `format("93091700377\n")` | `'93.09.17-003.77'` | `Format` returns the text unchanged |
 | `new Rijksregisternummer("93091700377\n")` | Keeps the newline in `machineFormat()` | `rrn.ErrInvalidLength` |

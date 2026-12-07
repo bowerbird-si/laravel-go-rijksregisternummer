@@ -31,11 +31,11 @@ func loadInventory(t testing.TB) inventory {
 	t.Helper()
 	raw, err := os.ReadFile(inventoryFile)
 	if err != nil {
-		t.Fatalf("read the inventory (run scripts/kit parity sync): %v", err)
+		t.Fatalf("the inventory cannot be read (run scripts/kit parity sync): %s", errKind(err))
 	}
 	var inv inventory
 	if err := json.Unmarshal(raw, &inv); err != nil {
-		t.Fatalf("decode the inventory: %v", err)
+		t.Fatal("the inventory cannot be decoded")
 	}
 	if len(inv.Numbers) == 0 {
 		t.Fatal("the inventory has no numbers")

@@ -62,7 +62,7 @@ func TestGettingStartedSnippets(t *testing.T) {
 		}
 		made, err := rrn.Create(b, s.Sequence, rrn.Kind(s.Type))
 		if err != nil || made.Digits() != s.Value {
-			t.Fatalf("%s: Create did not give the inventory's number: %v", key, err)
+			t.Fatalf("Create did not give the number of a key the unit tests use: %v", err)
 		}
 		made.HumanFormat()
 	}

@@ -198,8 +198,8 @@
             "isValid": "invalid"
         },
         "invalid-month-13": {
-            "value": "83131700162",
-            "birthday": "1983-13-17",
+            "value": "93131700110",
+            "birthday": "2093-13-17",
             "sequence": 1,
             "type": 1,
             "isValid": "throws"

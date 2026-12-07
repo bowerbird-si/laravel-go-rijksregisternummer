@@ -13,7 +13,7 @@ url = "https://github.com/SetBased/php-rijksregisternummer"
 # copies them into `path` and copies the owner's count here; the owner's ability ids are shared.
 [fixtures]
 count = 185
-source = "github.com/bowerbird-si/laravel-rust-rijksregisternummer@48e1af454cedc7234eae0089cc4a99dfc4a0c206:conformance/fixtures"
+source = "github.com/bowerbird-si/laravel-rust-rijksregisternummer@67685e53d9936d70e0ecbfff2c40ff12f22d8d17:conformance/fixtures"
 path = "testdata/conformance"
 
 [parity]

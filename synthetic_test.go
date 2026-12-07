@@ -19,8 +19,6 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
-
-	"github.com/bowerbird-si/laravel-go-rijksregisternummer"
 )
 
 // No real person's register number appears in this repository. A register
@@ -32,11 +30,14 @@ import (
 //   - every valid number is for a birth date that has not happened yet: a
 //     year from 2090 to 2099, complete or not. The sequence plays no part.
 //     That is a guarantee for a time, not for good: review it before 2090.
-//   - every other number-shaped value is one the register never assigns, for
-//     one of four reasons: a wrong check digit, a sequence of 000 or 999, a
-//     month outside the four bands, or a date that does not exist with a day
-//     of 1 to 31. A day of 0 or above 31 is no reason: the register issues
-//     such numbers to a person whose birth date is unknown.
+//   - every other number-shaped value is one the register never assigns, by
+//     the owner's rule, which this file applies with arithmetic of its own:
+//     its check digits are wrong on both bases, its sequence is 000 or 999,
+//     or every reading of it that has right check digits is for a calendar
+//     date that does not exist, with a month of 1 to 12 and a day of 31 or
+//     less. Nothing else is relied on: not a month outside the four bands,
+//     and not a day of 0 or above 31, which the register issues to a person
+//     whose birth date is unknown.
 //   - every number-shaped value in the repository is in the inventory,
 //     testdata/conformance/synthetic.json: a number PHP's create made of
 //     made-up inputs, or a value derived from one.
@@ -67,32 +68,21 @@ import (
 //     file every call counts. In any other file, a guide or the README, a Go
 //     call counts when all its arguments are literals, and PHP's create counts
 //     with a date literal: what it flags there is judged from the inputs, as
-//     PHP would read them, without a number being worked out.
+//     PHP would read them and by the owner's rule, with the kind the call
+//     writes or PHP's default, without a number being worked out.
 //
-// A number-shaped value is 11 digits in a row; the yy.mm.dd-nnn.cc form, with
-// a dot, a dash, a space, a slash, a colon, a bar, an underscore, a comma or a
-// character of another script after the second, the fourth, the sixth and the
-// ninth digit, wherever it starts; a valid number anywhere; or, inside a
-// longer run, any 11 digits whose check digits are what the format computes.
-// Any other grouping counts only when the value is a valid number. The digits
-// may be a decimal digit of any script, behind the escapes of Go and JSON
-// source (\uXXXX, \UXXXXXXXX, \xXX and octal), or percent-encoded: the other
-// bytes of a digit's encoding do not separate it from its neighbours. Two
-// things are left alone: a token of 40 or 64 hexadecimal characters with a
-// letter in it, a commit id or a checksum; and, in a version field of go.mod
-// or of a record of go.sum, the fourteen digits of the time in a Go
-// pseudo-version by Go's own grammar, which Go writes. Everything else in
-// those two files is read.
+// A number-shaped value is 11 digits in a row, the yy.mm.dd-nnn.cc form, or,
+// inside a longer run, 11 digits with the check digits the format computes;
+// a digit may be in any script, behind an escape, or percent-encoded. Two
+// things are left alone: a hash of 40 or 64 hexadecimal characters, and the
+// time in a Go pseudo-version in go.mod and go.sum.
 //
-// The scan is a backstop, not a proof. It does not find a number that is split
-// across lines, built at run time from parts, written in hexadecimal, or
-// encoded in a way it does not decode; and it reads calls with expressions,
-// not with Go's syntax. What it reports is a place and a category: the file by
-// its number in the list of `git ls-files`, the line and the byte, and fixed
-// words. Neither can carry text out of a file: not a number, a path, a key of
-// the inventory, a call, a count read from the file, or an error's message.
-// The failure messages of the scan's own tests keep to the same: a role, a
-// row or a case number, and what went wrong.
+// The scan is a backstop, not a proof, and a plain one: it reads text, it
+// does not find a number that is split across lines, built at run time or
+// encoded in a way it does not decode, and it is reviewed before 2090. A
+// finding names the file by its number in the list of `git ls-files`, with
+// the line, the byte and fixed words, so that it does not print what it
+// found.
 
 // firstSafeYear and lastSafeYear are the birth years of a valid made-up
 // number. Nobody is born in them yet. Review before the first one.
@@ -603,27 +593,41 @@ func formed(d string) bool {
 	return check == 97-base%97 || laterFormula(base, check)
 }
 
-// unassignable is the owner's rule for 11 digits: a valid number is one the
-// register does not assign when it is for a year from firstSafe on; an invalid
-// one is relied on for a wrong check digit, a month outside the four bands, a
-// sequence outside 001 to 998, or a date that does not exist with a day of 1
-// to 31. A day of 0 or above 31 is not relied on: the register itself uses
-// such day codes for a person whose birth date is unknown.
+// unassignable is the owner's rule for 11 digits, decided with arithmetic of
+// its own and not with the package's parser, as the owner decides it: a
+// number whose check digits are wrong on both bases is not issued, and a
+// sequence of 000 or 999 is not. Otherwise every reading whose check digits
+// are right must be for a date that cannot be anyone's: a calendar date that
+// does not exist, with a month of 1 to 12 and a day of 31 or less, or a year
+// from firstSafe on. Nothing else is relied on: not a month outside the four
+// bands, and not a day of 0 or above 31, which the register issues for a
+// person whose birth date is unknown. Text that is not 11 digits is no
+// number at all.
 func unassignable(d string, firstSafe int) bool {
-	switch formatError(d) {
-	case nil:
-		yy, mm := atoi(d[0:2]), atoi(d[2:4])
-		if band(mm) == 0 && yy == 0 {
+	if !elevenASCII(d) {
+		return true
+	}
+	yy, month, day := atoi(d[0:2]), atoi(d[2:4]), atoi(d[4:6])
+	if sequence := atoi(d[6:9]); sequence == 0 || sequence == 999 {
+		return true
+	}
+	base, check := atoi(d[0:9]), atoi(d[9:11])
+	nobodys := func(year int) bool {
+		if year >= firstSafe {
+			return true
+		}
+		return month >= 1 && month <= 12 && day >= 1 && day <= 31 && !realDate(year, month, day)
+	}
+	for _, born19 := range []bool{true, false} {
+		right := check == 97-base%97
+		if !born19 {
+			right = laterFormula(base, check)
+		}
+		if right && !nobodys(century(yy, !born19)) {
 			return false
 		}
-		return century(yy, bornLater(d)) >= firstSafe
-	case rrn.ErrInvalidChecksum, rrn.ErrInvalidMonth, rrn.ErrSequenceOutOfRange:
-		return true
-	case rrn.ErrInvalidDate:
-		day := atoi(d[4:6])
-		return day >= 1 && day <= 31
 	}
-	return false
+	return true
 }
 
 // assignable names what 11 digits are when the register could assign them.
@@ -635,7 +639,10 @@ func assignable(d string) string {
 		}
 		return "a valid number for a birth date that has passed, which the register assigns numbers for"
 	}
-	return "a number-shaped value with a day of 0 or above 31, which the register issues"
+	if day := atoi(d[4:6]); day == 0 || day > 31 {
+		return "a number-shaped value with a day of 0 or above 31, which the register issues"
+	}
+	return "a number-shaped value with an encoded month that is no calendar month, which nothing rules out"
 }
 
 // unlisted gives what text holds that the inventory does not list, with the
@@ -658,15 +665,6 @@ func unlisted(text string, registered map[string]bool, firstSafe int) map[int]st
 	return found
 }
 
-// pseudoVersion is Go's grammar for a pseudo-version: what
-// golang.org/x/mod/module accepts from IsPseudoVersion and PseudoVersionTime
-// (pseudo.go and semver.go, v0.43.0), with the time captured. It is
-// vX.0.0-yyyymmddhhmmss-rev, vX.Y.Z-0.yyyymmddhhmmss-rev or
-// vX.Y.Z-pre.0.yyyymmddhhmmss-rev, with a build suffix or without. The
-// numbers have no leading zeros, a numeric identifier of pre has none, and
-// the time is a real one.
-var pseudoVersion = regexp.MustCompile(`^v(?:0|[1-9][0-9]*)\.(?:0\.0-|(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-(?:(?:0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)\.)*0\.)(\d{14})-[A-Za-z0-9]+(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$`)
-
 // withoutSumTimestamp replaces the time of the pseudo-version that is the
 // version of a record of text, go.sum: a module path, a version with /go.mod
 // after it or without, and a hash that starts with h1:. Any other line of the
@@ -676,42 +674,7 @@ func withoutSumTimestamp(text string) string {
 	for i, line := range lines {
 		words := wordsOf(line)
 		if len(words) == 3 && strings.HasPrefix(words[2].text, "h1:") {
-			lines[i] = maskTime(line, words[1], strings.TrimSuffix(words[1].text, "/go.mod"))
-		}
-	}
-	return strings.Join(lines, "\n")
-}
-
-// withoutModTimestamp replaces the time of each pseudo-version that is a
-// version field of text, go.mod: after the module path of a require or an
-// exclude line, on each side of a replace line that has one, and in a
-// retract. Comments, module paths and any other text stay as they are. The
-// length of every line stays.
-func withoutModTimestamp(text string) string {
-	lines := strings.Split(text, "\n")
-	block := ""
-	for i, words := range modCode(text) {
-		if len(words) == 0 {
-			continue
-		}
-		var fields []word
-		switch {
-		case block != "" && words[0].text == ")":
-			block = ""
-		case block != "":
-			fields = versionFields(block, words)
-			if words[len(words)-1].text == ")" {
-				block = ""
-			}
-		default:
-			args := words[1:]
-			if len(args) > 0 && args[len(args)-1].text == "(" {
-				block, args = words[0].text, args[:len(args)-1]
-			}
-			fields = versionFields(words[0].text, args)
-		}
-		for _, w := range fields {
-			lines[i] = maskTime(lines[i], w, strings.Trim(w.text, "[],"))
+			lines[i] = maskCore(line, words[1].at, strings.TrimSuffix(words[1].text, "/go.mod"))
 		}
 	}
 	return strings.Join(lines, "\n")
@@ -741,100 +704,444 @@ func wordsOf(line string) []word {
 	return words
 }
 
-// modCode reads text as go.mod, line by line: the words of each line that are
-// code, with their offsets. A comment is left out, also a block comment that
-// runs over lines, and a quoted string is one word with its quotes.
-func modCode(text string) [][]word {
-	var out [][]word
-	inComment := false
-	for _, line := range strings.Split(text, "\n") {
-		var words []word
-		for i := 0; i < len(line); {
+// withoutModTimestamp replaces the time of each Go pseudo-version that is the
+// version of a directive of text, go.mod: the version of a require or an
+// exclude line, of each side of a replace line that has one, and of a
+// retract, in a block or not. A file Go refuses is left as it is, so its
+// comments, module paths and any other text stay. The length of every line
+// stays.
+func withoutModTimestamp(text string) string {
+	versions, ok := modVersions(text)
+	if !ok {
+		return text
+	}
+	lines := strings.Split(text, "\n")
+	for _, v := range versions {
+		core, _ := modString(v.token)
+		at := v.token.at
+		if strings.HasPrefix(v.token.text, `"`) {
+			// The version starts after the quote. One written with escapes is
+			// left as it is, and read: where the time is in it is not told.
+			at++
+			if v.token.text[1:len(v.token.text)-1] != core {
+				continue
+			}
+		}
+		lines[v.line] = maskCore(lines[v.line], at, core)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// A modToken is a token of go.mod: its text, with its quotes when it is a
+// quoted string, and the offset where it starts.
+type modToken struct {
+	text string
+	at   int
+}
+
+// modLineTokens gives the tokens of one line of go.mod that are code, as the
+// lexer of golang.org/x/mod/modfile reads them (read.go, v0.43.0): a bracket
+// or a comma of one byte, a quoted string as one token with its quotes, and
+// any other run of printable characters that are not blanks. A comment runs
+// to the end of the line. ok is false when Go refuses the line: a comment
+// between stars, a string that does not end on the line, or a character Go
+// does not read.
+func modLineTokens(line string) ([]modToken, bool) {
+	var tokens []modToken
+	for i := 0; i < len(line); {
+		switch c := line[i]; {
+		case c == ' ' || c == '\t' || c == '\r':
+			i++
+		case strings.HasPrefix(line[i:], "//"):
+			return tokens, true
+		case strings.HasPrefix(line[i:], "/*"):
+			return nil, false
+		case strings.ContainsRune("()[]{},", rune(c)):
+			tokens = append(tokens, modToken{line[i : i+1], i})
+			i++
+		case c == '"' || c == '`':
+			j := i + 1
+			for j < len(line) && line[j] != c {
+				if line[j] == '\\' && c == '"' {
+					j++
+				}
+				j++
+			}
+			if j >= len(line) {
+				return nil, false
+			}
+			tokens = append(tokens, modToken{line[i : j+1], i})
+			i = j + 1
+		default:
+			j := i
+			for j < len(line) {
+				r, size := utf8.DecodeRuneInString(line[j:])
+				if !modIdentRune(r) || strings.HasPrefix(line[j:], "//") || strings.HasPrefix(line[j:], "/*") {
+					break
+				}
+				j += size
+			}
+			if j == i {
+				return nil, false
+			}
+			tokens = append(tokens, modToken{line[i:j], i})
+			i = j
+		}
+	}
+	return tokens, true
+}
+
+// modIdentRune reports whether Go reads r as part of a word of go.mod: a
+// printable character that is no blank, bracket or comma.
+func modIdentRune(r rune) bool {
+	switch r {
+	case '(', ')', '[', ']', '{', '}', ',':
+		return false
+	}
+	return unicode.IsPrint(r) && !unicode.IsSpace(r)
+}
+
+// A modVersion is a token of go.mod that is the version of a directive Go
+// accepts: the line it is on, and where it starts.
+type modVersion struct {
+	line  int
+	token modToken
+}
+
+// blockVerbs are the directives of go.mod whose arguments may be written in
+// a block between brackets.
+var blockVerbs = map[string]bool{"module": true, "godebug": true, "require": true, "exclude": true, "replace": true, "retract": true, "tool": true, "ignore": true}
+
+// modVersions gives the versions of the directives of text, read as go.mod
+// by golang.org/x/mod/modfile (read.go and rule.go, v0.43.0), and says
+// whether Go accepts the file. A directive is a line, or a line that ends in
+// an opening bracket with the lines up to the one that holds the closing
+// bracket. A file Go refuses has no version field: nothing in it is read as
+// a version. Go refuses a file with a line it cannot read, a directive it
+// does not know or does not accept, a block of another header than the one
+// word of its directive, or a block that never closes.
+func modVersions(text string) ([]modVersion, bool) {
+	var versions []modVersion
+	refused := func() ([]modVersion, bool) { return nil, false }
+	lines := strings.Split(text, "\n")
+	once := map[string]bool{}
+	// directive judges one directive, a line or a line of a block, as
+	// modfile does, and gives the tokens in it that are versions.
+	directive := func(verb string, args []modToken) ([]modToken, bool) {
+		// one is a directive of one argument that the file may give once.
+		one := func(accepted func() bool) ([]modToken, bool) {
+			if len(args) != 1 || !accepted() || once[verb] {
+				return nil, false
+			}
+			once[verb] = true
+			return nil, true
+		}
+		switch verb {
+		case "go":
+			return one(func() bool { return goVersion.MatchString(args[0].text) })
+		case "toolchain":
+			return one(func() bool { return toolchainName.MatchString(args[0].text) })
+		case "module":
+			return one(func() bool { _, ok := modString(args[0]); return ok })
+		case "tool", "ignore":
+			if len(args) != 1 {
+				return nil, false
+			}
+			_, ok := modString(args[0])
+			return nil, ok
+		case "godebug":
+			if len(args) != 1 || strings.ContainsAny(args[0].text, "\"`',") || !strings.Contains(args[0].text, "=") {
+				return nil, false
+			}
+			return nil, true
+		case "require", "exclude":
+			if len(args) != 2 || !moduleRecord(args[0], args[1]) {
+				return nil, false
+			}
+			return args[1:2], true
+		case "replace":
+			return replaceVersions(args)
+		case "retract":
+			// parseVersion gets dontFixRetract for a retract, which lets any
+			// string through: the version need not be a semantic version.
 			switch {
-			case inComment:
-				if end := strings.Index(line[i:], "*/"); end >= 0 {
-					i, inComment = i+end+2, false
-				} else {
-					i = len(line)
+			case len(args) == 1 && args[0].text != "(" && isModString(args[0]):
+				return args[0:1], true
+			case len(args) == 5 && args[0].text == "[" && args[2].text == "," && args[4].text == "]" && isModString(args[1]) && isModString(args[3]):
+				return []modToken{args[1], args[3]}, true
+			}
+			return nil, false
+		}
+		return nil, false
+	}
+	onLine := func(line int, tokens []modToken) []modVersion {
+		found := make([]modVersion, len(tokens))
+		for i, token := range tokens {
+			found[i] = modVersion{line, token}
+		}
+		return found
+	}
+	for i := 0; i < len(lines); i++ {
+		tokens, ok := modLineTokens(lines[i])
+		if !ok {
+			return refused()
+		}
+		if len(tokens) == 0 {
+			continue
+		}
+		if len(tokens) >= 2 && tokens[len(tokens)-2].text == "(" && tokens[len(tokens)-1].text == ")" {
+			// A block with no line in it, both brackets on the line of the
+			// directive: it holds no version.
+			header := tokens[:len(tokens)-2]
+			if len(header) != 1 || !blockVerbs[header[0].text] {
+				return refused()
+			}
+			continue
+		}
+		if tokens[len(tokens)-1].text == "(" {
+			header := tokens[:len(tokens)-1]
+			if len(header) != 1 || !blockVerbs[header[0].text] {
+				return refused()
+			}
+			for i++; ; i++ {
+				if i >= len(lines) {
+					return refused()
 				}
-			case strings.HasPrefix(line[i:], "/*"):
-				i, inComment = i+2, true
-			case strings.HasPrefix(line[i:], "//"):
-				i = len(line)
-			case strings.ContainsRune(" \t\r", rune(line[i])):
-				i++
-			case line[i] == '"':
-				j := i + 1
-				for j < len(line) && line[j] != '"' {
-					if line[j] == '\\' {
-						j++
+				entry, ok := modLineTokens(lines[i])
+				if !ok {
+					return refused()
+				}
+				if len(entry) == 1 && entry[0].text == ")" {
+					break
+				}
+				if len(entry) > 0 {
+					found, ok := directive(header[0].text, entry)
+					if !ok {
+						return refused()
 					}
-					j++
+					versions = append(versions, onLine(i, found)...)
 				}
-				end := min(j+1, len(line))
-				words = append(words, word{line[i:end], i})
-				i = end
-			default:
-				// A word ends at a blank, at a quote and where a comment
-				// starts, and is at least this byte: a slash of a module path
-				// is part of the word, and the loop moves on.
-				j := i
-				for j < len(line) && !strings.ContainsRune(" \t\r\"", rune(line[j])) && !strings.HasPrefix(line[j:], "//") && !strings.HasPrefix(line[j:], "/*") {
-					j++
-				}
-				words = append(words, word{line[i:j], i})
-				i = j
 			}
+			continue
 		}
-		out = append(out, words)
+		found, ok := directive(tokens[0].text, tokens[1:])
+		if !ok {
+			return refused()
+		}
+		versions = append(versions, onLine(i, found)...)
 	}
-	return out
+	return versions, true
 }
 
-// versionFields gives the words that are versions in the arguments of a
-// directive of go.mod: the second word of a require or an exclude line, and
-// of each side of a replace line that has one; every word of a retract, where
-// a version can carry the brackets and the comma of an interval.
-func versionFields(directive string, args []word) []word {
-	switch directive {
-	case "require", "exclude":
-		if len(args) == 2 {
-			return args[1:2]
-		}
-	case "retract":
-		return args
-	case "replace":
-		fields := []word{}
-		// Before the arrow are a module path and, as the second word, a
-		// version when there is one; after it a module path and, as the
-		// second word again, a version when there is one.
-		if at := slices.IndexFunc(args, func(w word) bool { return w.text == "=>" }); at >= 0 {
-			if at == 2 {
-				fields = append(fields, args[1])
-			}
-			if len(args) == at+3 {
-				fields = append(fields, args[at+2])
-			}
-		}
-		return fields
+// goVersion and toolchainName are what the go and the toolchain directive of
+// go.mod take, as modfile's GoVersionRE and ToolchainRE have them.
+var (
+	goVersion     = regexp.MustCompile(`^([1-9][0-9]*)\.(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))?([a-z]+[0-9]+)?$`)
+	toolchainName = regexp.MustCompile(`^default$|^go1($|\.)`)
+)
+
+// moduleRecord reports whether Go accepts a module path with a version, as
+// modfile does: both are strings, the version is a semantic version, and its
+// major number is the one the path asks for.
+func moduleRecord(path, version modToken) bool {
+	p, ok := modString(path)
+	if !ok {
+		return false
 	}
-	return nil
+	major, ok := pathMajor(p)
+	if !ok {
+		return false
+	}
+	v, ok := modString(version)
+	return ok && semver.MatchString(v) && majorMatches(v, major)
 }
 
-// maskTime replaces the time in w when core, which is w as its file writes a
-// version, is a Go pseudo-version with a real time, and leaves line as it is
-// for any other word. The length does not change.
-func maskTime(line string, w word, core string) string {
-	m := pseudoVersion.FindStringSubmatchIndex(core)
-	if m == nil {
+// replaceVersions gives the version tokens of a replace line of go.mod that
+// Go accepts, as parseReplace of modfile reads it: before the arrow a module
+// path and, as the second word, a version when there is one; after it a
+// module path and, as the third word again, a version when there is one.
+// Without that version the replacement is a directory, and a directory
+// cannot have one.
+func replaceVersions(args []modToken) ([]modToken, bool) {
+	arrow := 2
+	if len(args) >= 2 && args[1].text == "=>" {
+		arrow = 1
+	}
+	if len(args) < arrow+2 || len(args) > arrow+3 || args[arrow].text != "=>" {
+		return nil, false
+	}
+	var versions []modToken
+	if arrow == 2 {
+		if !moduleRecord(args[0], args[1]) {
+			return nil, false
+		}
+		versions = append(versions, args[1])
+	} else if p, ok := modString(args[0]); !ok {
+		return nil, false
+	} else if _, ok := pathMajor(p); !ok {
+		return nil, false
+	}
+	target, ok := modString(args[arrow+1])
+	if !ok {
+		return nil, false
+	}
+	switch len(args) {
+	case arrow + 2:
+		if !isDirectoryPath(target) {
+			return nil, false
+		}
+	case arrow + 3:
+		if isDirectoryPath(target) || !validVersion(args[arrow+2]) {
+			return nil, false
+		}
+		versions = append(versions, args[arrow+2])
+	}
+	return versions, true
+}
+
+// modString gives a string of go.mod as modfile reads a token: a word as it
+// is, and a string between double quotes as strconv.Unquote reads it. A text
+// with another quote in it is no string.
+func modString(token modToken) (string, bool) {
+	text := token.text
+	switch {
+	case strings.HasPrefix(text, `"`):
+		value, err := strconv.Unquote(text)
+		return value, err == nil
+	case strings.ContainsAny(text, "\"'`"):
+		return "", false
+	}
+	return text, true
+}
+
+// semverNumber and semverIdentifier are the parts of a semantic version as
+// golang.org/x/mod/semver accepts them (semver.go, v0.43.0): a number has no
+// leading zero, and a numeric identifier of a pre-release has none either.
+const (
+	semverNumber     = `(?:0|[1-9][0-9]*)`
+	semverIdentifier = `(?:` + semverNumber + `|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)`
+)
+
+// semver is a semantic version by Go's rule: v, the major number, and the
+// minor and the patch number with what follows them, or without.
+var semver = regexp.MustCompile(`^v` + semverNumber + `(?:\.` + semverNumber + `(?:\.` + semverNumber + `(?:-` + semverIdentifier + `(?:\.` + semverIdentifier + `)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?)?)?$`)
+
+func validVersion(token modToken) bool {
+	v, ok := modString(token)
+	return ok && semver.MatchString(v)
+}
+
+func isModString(token modToken) bool {
+	_, ok := modString(token)
+	return ok
+}
+
+// pseudoVersion is Go's regular expression for a pseudo-version, as
+// golang.org/x/mod/module has it (pseudo.go, v0.43.0), with the time
+// captured: vX.0.0-yyyymmddhhmmss-rev, vX.Y.Z-0.yyyymmddhhmmss-rev or
+// vX.Y.Z-pre.0.yyyymmddhhmmss-rev, with a build suffix or without.
+var pseudoVersion = regexp.MustCompile(`^v[0-9]+\.(?:0\.0-|\d+\.\d+-(?:[^+]*\.)?0\.)(\d{14})-[A-Za-z0-9]+(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$`)
+
+// isPseudoVersion reports whether v is a Go pseudo-version, as
+// module.IsPseudoVersion decides it: the regular expression, on a valid
+// semantic version, with two hyphens at least.
+func isPseudoVersion(v string) bool {
+	return strings.Count(v, "-") >= 2 && semver.MatchString(v) && pseudoVersion.MatchString(v)
+}
+
+// maskCore replaces the time in core, a version written in line at at, when
+// core is a Go pseudo-version whose time is a real one, as
+// module.PseudoVersionTime reads it, and leaves line as it is for any other
+// text. The length does not change.
+func maskCore(line string, at int, core string) string {
+	if !isPseudoVersion(core) {
 		return line
 	}
+	m := pseudoVersion.FindStringSubmatchIndex(core)
 	if _, err := time.Parse("20060102150405", core[m[2]:m[3]]); err != nil {
 		return line
 	}
-	from := w.at + strings.Index(w.text, core) + m[2]
-	to := from + m[3] - m[2]
-	return line[:from] + strings.Repeat("x", to-from) + line[to:]
+	return line[:at+m[2]] + strings.Repeat("x", m[3]-m[2]) + line[at+m[3]:]
+}
+
+// pathMajor gives the major number a module path asks for in a version, as
+// module.SplitPathVersion reads it (module.go, v0.43.0): /vN at the end of a
+// path, .vN at the end of a path of gopkg.in, and none. ok is false for a
+// path that asks for a major number in a way Go does not read.
+func pathMajor(path string) (string, bool) {
+	if strings.HasPrefix(path, "gopkg.in/") {
+		return gopkgMajor(path)
+	}
+	i, dot := len(path), false
+	for i > 0 && ('0' <= path[i-1] && path[i-1] <= '9' || path[i-1] == '.') {
+		dot = dot || path[i-1] == '.'
+		i--
+	}
+	if i <= 1 || i == len(path) || path[i-1] != 'v' || path[i-2] != '/' {
+		return "", true
+	}
+	major := path[i-2:]
+	if dot || len(major) <= 2 || major[2] == '0' || major == "/v1" {
+		return "", false
+	}
+	return major, true
+}
+
+// gopkgMajor is pathMajor for a path of gopkg.in, where the major number
+// is .vN before an optional -unstable.
+func gopkgMajor(path string) (string, bool) {
+	i := len(path)
+	if strings.HasSuffix(path, "-unstable") {
+		i -= len("-unstable")
+	}
+	for i > 0 && '0' <= path[i-1] && path[i-1] <= '9' {
+		i--
+	}
+	if i <= 1 || path[i-1] != 'v' || path[i-2] != '.' {
+		return "", false
+	}
+	major := path[i-2:]
+	if len(major) <= 2 || major[2] == '0' && major != ".v0" {
+		return "", false
+	}
+	return major, true
+}
+
+// majorMatches reports whether a version has the major number a module path
+// asks for, as module.CheckPathMajor decides it.
+func majorMatches(v, major string) bool {
+	if strings.HasPrefix(major, ".v") && strings.HasSuffix(major, "-unstable") {
+		major = strings.TrimSuffix(major, "-unstable")
+	}
+	if strings.HasPrefix(v, "v0.0.0-") && major == ".v1" {
+		return true
+	}
+	number := strings.IndexAny(v, ".-+")
+	if number < 0 {
+		number = len(v)
+	}
+	ofVersion, build := v[:number], ""
+	if at := strings.IndexByte(v, '+'); at >= 0 {
+		build = v[at:]
+	}
+	switch {
+	case major == "":
+		return ofVersion == "v0" || ofVersion == "v1" || build == "+incompatible"
+	case major[0] == '/' || major[0] == '.':
+		return ofVersion == major[1:]
+	}
+	return false
+}
+
+// isDirectoryPath reports whether a replacement of go.mod is a directory, as
+// modfile.IsDirectoryPath reads it, for Unix and for Windows.
+func isDirectoryPath(path string) bool {
+	if path == "." || path == ".." || strings.HasPrefix(path, "/") || strings.HasPrefix(path, `\`) {
+		return true
+	}
+	return strings.HasPrefix(path, "./") || strings.HasPrefix(path, `.\`) ||
+		strings.HasPrefix(path, "../") || strings.HasPrefix(path, `..\`) ||
+		len(path) >= 2 && ('A' <= path[0] && path[0] <= 'Z' || 'a' <= path[0] && path[0] <= 'z') && path[1] == ':'
 }
 
 // pad marks the bytes of a decoded digit that are not its first: the rest of
@@ -983,8 +1290,9 @@ var (
 	docBornOn      = regexp.MustCompile(`\bBornOn\(\s*([0-9]+)\s*,\s*([\w.]+)\s*,\s*([0-9]+)\s*\)`)
 	docBornInYear  = regexp.MustCompile(`\bBornInYear\(\s*([0-9]+)\s*,\s*([0-9]+)\s*\)`)
 	docBornUnknown = regexp.MustCompile(`\bBornUnknown\(\s*[0-9]+\s*\)`)
-	// PHP's create, with a date literal and, when written, a sequence.
-	phpCreateCall = regexp.MustCompile(`\bcreate\(\s*['"]([0-9]{4})-([0-9]{2})-([0-9]{2})['"]\s*(?:,\s*(-?[0-9]+))?`)
+	// PHP's create, with a date literal and, when written, a sequence and a
+	// type: the type as the text up to the next comma or the closing bracket.
+	phpCreateCall = regexp.MustCompile(`\bcreate\(\s*['"]([0-9]{4})-([0-9]{2})-([0-9]{2})['"]\s*(?:,\s*(-?[0-9]+))?(?:\s*,\s*([^(),]*))?`)
 )
 
 type birthdayProblem struct {
@@ -1093,8 +1401,18 @@ func birthdayProblems(source string, testFile bool, firstSafe int) map[int]birth
 			n, _ := strconv.Atoi(source[where[8]:where[9]])
 			sequence = &n
 		}
+		// The kind is the one the call writes, or PHP's default, 1, when it
+		// writes none; a third argument that is not a number leaves it open.
+		kinds := []int{1}
+		if where[10] >= 0 {
+			if n, err := strconv.Atoi(strings.TrimSpace(source[where[10]:where[11]])); err == nil {
+				kinds = []int{n}
+			} else {
+				kinds = []int{1, 2, 4, 5}
+			}
+		}
 		birthday := strings.Join([]string{source[where[2]:where[3]], source[where[4]:where[5]], source[where[6]:where[7]]}, "-")
-		for _, kind := range []int{1, 2, 4, 5} {
+		for _, kind := range kinds {
 			if category := phpCategory(birthday, sequence, kind, firstSafe); category != "" {
 				found[where[0]] = birthdayProblem{source[where[0]:where[1]], "makes " + category}
 				break
@@ -1106,15 +1424,17 @@ func birthdayProblems(source string, testFile bool, firstSafe int) map[int]birth
 
 // phpCategory names what PHP's create makes of these inputs when the register
 // could assign it, and gives "" when the register never would. It decides from
-// the inputs, as phpCreate reads them, and works no number out: so the scan
-// can judge a call for a date that has passed, or for an unknown year,
-// without making its number. sequence is nil when PHP picks one itself.
+// the inputs, as phpCreate reads them, by the owner's rule, and works no
+// number out: so the scan can judge a call for a date that has passed, or
+// for an unknown year, without making its number. sequence is nil when PHP
+// picks one itself.
 //
-// PHP makes a number whose check digits are right by construction, so the
-// format's first complaint about it is the month, the date or the sequence,
-// in that order, and the owner's rule goes by that first complaint, as
-// unassignable does. A day of 0 or above 31 with a known month is complained
-// of before any sequence is looked at.
+// PHP gives the number its check digits, on the 1900 base for a year before
+// 2000 and on the 2000 base from then on, so that is the one reading the rule
+// looks at. A calendar date that does not exist, with an encoded month of 1
+// to 12 and a day of 31 or less, makes the number one the register never
+// assigns, and so do a sequence of 000 or 999 and a year from firstSafe on.
+// Nothing else does.
 func phpCategory(birthday string, sequence *int, kind, firstSafe int) string {
 	offset, known := kindOffset(kind)
 	if !known || sequence != nil && (*sequence < 0 || *sequence > 999) {
@@ -1136,32 +1456,37 @@ func phpCategory(birthday string, sequence *int, kind, firstSafe int) string {
 		// The text would not be 11 digits.
 		return ""
 	}
-	// PHP adds 2,000,000 for a year of 2000 or later, so the number reads as
-	// born then; else it reads as born in the 1900s.
-	centuryOf := 1900
-	if year >= 2000 {
-		centuryOf = 2000
-	}
-	monthOf := band(month)
-	switch {
-	case monthOf < 0:
-		// A month outside the four bands.
-		return ""
-	case monthOf > 0 && !realDate(centuryOf+yy, monthOf, day):
-		if day >= 1 && day <= 31 {
-			// A date that does not exist, with a day of 1 to 31.
-			return ""
-		}
-		return "a number-shaped value with a day of 0 or above 31, which the register issues"
-	case sequence != nil && (*sequence == 0 || *sequence == 999):
+	if sequence != nil && (*sequence == 0 || *sequence == 999) {
 		// A sequence the register never assigns.
 		return ""
-	case monthOf == 0 && yy == 0:
-		return "a number of the series for an unknown birth year, which the register assigns"
-	case centuryOf+yy < firstSafe:
-		return fmt.Sprintf("a valid number for a birth date before %d, which the register assigns numbers for", firstSafe)
 	}
-	return ""
+	// PHP adds 2,000,000 for a year of 2000 or later, so the number reads as
+	// born then; else it reads as born in the 1900s.
+	yearOf := 1900 + yy
+	if year >= 2000 {
+		yearOf = 2000 + yy
+	}
+	if yearOf >= firstSafe {
+		// A year nobody has been born in yet.
+		return ""
+	}
+	if month >= 1 && month <= 12 && day >= 1 && day <= 31 && !realDate(yearOf, month, day) {
+		// A calendar date that does not exist.
+		return ""
+	}
+	// The register could assign it. What the package's format says of it
+	// names it, as assignable names 11 digits.
+	monthOf := band(month)
+	switch {
+	case monthOf >= 0 && (monthOf == 0 || realDate(yearOf, monthOf, day)):
+		if monthOf == 0 && yy == 0 {
+			return "a number of the series for an unknown birth year, which the register assigns"
+		}
+		return fmt.Sprintf("a valid number for a birth date before %d, which the register assigns numbers for", firstSafe)
+	case day == 0 || day > 31:
+		return "a number-shaped value with a day of 0 or above 31, which the register issues"
+	}
+	return "a number-shaped value with an encoded month that is no calendar month, which nothing rules out"
 }
 
 // goTokens gives what the scan needs to know of a Go file's tokens: where its
@@ -1286,17 +1611,31 @@ func lineColumn(text string, offset int) (int, int) {
 	return 1 + strings.Count(before, "\n"), offset - strings.LastIndex(before, "\n")
 }
 
-// The scan is a gate, so its own reading is checked, with numbers that exist
-// nowhere but at run time and in memory: the inventory's, and a value that is
-// no number. In the tests of the scan's decisions, no number the register
-// could assign for a date that has passed or for an unknown year is made, and
-// no complete input of one is written or assembled: what the scan reports for
-// one is seen with firstSafe set one year after the year of the inventory's
-// number, with dates of the 2090s, or with a birth expression that has no
-// sequence. Two checks are apart from that, and work on inputs the fixtures
-// list, which are the owner's, unassignable or of the 2090s: the inventory's
-// own check, which recomputes each listed number from its inputs, and the
-// comparison of the scan's decision from inputs with those numbers.
+// listDifference says that two sorted lists differ, by their lengths and by
+// the first entry where they differ, and by nothing of the entries: an entry
+// can carry text out of a file.
+func listDifference(expected, reported []string) string {
+	at := 0
+	for at < len(expected) && at < len(reported) && expected[at] == reported[at] {
+		at++
+	}
+	return fmt.Sprintf("the scan reports %d findings, and %d are expected: the sorted lists differ from entry %d on", len(reported), len(expected), at+1)
+}
+
+// TestTheDifferenceOfTwoListsNamesNoEntry holds that what the scan's exact
+// list says of a mismatch carries nothing of the findings, a number or a key.
+func TestTheDifferenceOfTwoListsNamesNoEntry(t *testing.T) {
+	// The lists are compared sorted; these are in that order.
+	expected := []string{"tracked file 1:1:1: " + pick(t, keyMale).Value, "tracked file 2:2:2: x", "tracked file 3:3:3: y"}
+	reported := []string{"tracked file 1:1:1: " + pick(t, keyMale).Value, "tracked file 9:9:9: " + keyMale}
+	want := "the scan reports 2 findings, and 3 are expected: the sorted lists differ from entry 2 on"
+	if got := listDifference(expected, reported); got != want || strings.Contains(got, pick(t, keyMale).Value) || strings.Contains(got, keyMale) {
+		t.Error("the difference of two lists is not told by counts and position only")
+	}
+}
+
+// The scan is checked, with numbers that exist at run time only: the
+// inventory's, and a value that is no number.
 
 // TestEveryDecimalSetStartsWhereTheTableSays holds the scan's reading of
 // other scripts' digits to a table written out here, so that a change in this
@@ -1446,77 +1785,134 @@ func TestTheScanReadsEverySpelling(t *testing.T) {
 
 // TestTheScanLeavesModuleTimesAlone holds what the scan does not read in
 // go.mod and in go.sum: the time of a Go pseudo-version, where the file has a
-// version. Every positive case is a pseudo-version by Go's own grammar, and
-// every negative case stays as it is, byte for byte.
+// version that Go accepts. Every positive case is a record that Go's
+// modfile accepts, with a pseudo-version by Go's rule. Every other case
+// stays as it is, byte for byte: a text that is no pseudo-version or no
+// time, a record Go refuses, and a file that is not Go's syntax. The times
+// are harmless: no eleven digits of any case, also inside a longer run of
+// them, make a number the register could assign.
 func TestTheScanLeavesModuleTimesAlone(t *testing.T) {
-	// The time is written in two parts: in one, its first eleven digits make a
-	// valid number for a date that has passed, and this file may hold none.
-	stamp, unreadable := "20240606"+"120523", strings.Repeat("x", 14)
-	none := "v0.0.0-" + stamp + "-5a60cdf6a761"
+	// Midnight of the first of January of 2100, a time no commit has yet.
+	stamp, unreadable := "21000101"+"000000", strings.Repeat("x", 14)
+	none := "v0.0.0-" + stamp + "-abcdefabcdef"
 	next := "v1.2.3-0." + stamp + "-abcdefabcdef"
 	pre := "v1.2.3-rc.1.0." + stamp + "-abcdefabcdef"
 	inc := "v1.2.4-0." + stamp + "-abcdefabcdef+incompatible"
-	type record struct{ text, want string }
-	sum := []record{
-		{"example.com/x " + none + " h1:Qw==", ""},
-		{"example.com/x " + none + "/go.mod h1:Qw==", ""},
-		{"example.com/x " + next + " h1:Qw==", ""},
-		{"example.com/x " + pre + " h1:Qw==", ""},
-		{"example.com/x " + inc + " h1:Qw==", ""},
+	sum := []string{
+		"example.com/x " + none + " h1:Qw==",
+		"example.com/x " + none + "/go.mod h1:Qw==",
+		"example.com/x " + next + " h1:Qw==",
+		"example.com/x " + pre + " h1:Qw==",
+		"example.com/x " + inc + " h1:Qw==",
 	}
-	mod := []record{
-		{"require example.com/x " + next, ""},
-		{"require (\n\texample.com/x " + next + " // indirect\n)", ""},
-		{"replace example.com/x " + none + " => example.com/y " + next, ""},
-		{"replace example.com/x => example.com/y " + next, ""},
-		{"exclude example.com/x " + none, ""},
-		{"retract (\n\t" + none + " // broken\n\t[" + next + ", v1.5.0]\n)", ""},
+	mod := []string{
+		"require example.com/x " + next,
+		"require (\n\texample.com/x " + next + " // indirect\n)",
+		"require(\n\texample.com/x " + next + "\n)",
+		"require \"example.com/x\" \"" + next + "\"",
+		// The major number of the replacement is not checked.
+		"replace example.com/x/v2 v2.2.3-0." + stamp + "-abcdefabcdef => example.com/y v2.2.3-0." + stamp + "-abcdefabcdef",
+		"replace example.com/x/v2 => example.com/x/v2 " + none,
+		// A block with no line in it, and directives without versions.
+		"require ()\nrequire example.com/x " + next + "\n",
+		"go 1.27.4\n\ntoolchain go1.27.4\n\nrequire example.com/x " + next + "\n",
+		"module \"m\"\n\ngodebug http2client=0\n\ntool example.com/x/t\n\nignore example.com/x/i\n\nrequire example.com/x " + next + "\n",
+		"replace example.com/x => example.com/y " + next,
+		"exclude example.com/x " + none,
+		"retract " + next,
+		"retract (\n\t" + none + " // broken\n\t[" + next + ",v1.5.0]\n\t[ " + pre + " , v1.6.0 ]\n)",
+		"require example.com/x/v2 v2.2.3-0." + stamp + "-abcdefabcdef",
+		"require example.com/x v2.2.3-0." + stamp + "-abcdefabcdef+incompatible",
 	}
-	for i := range sum {
-		sum[i].want = strings.ReplaceAll(sum[i].text, stamp, unreadable)
-		if got := withoutSumTimestamp(sum[i].text); got != sum[i].want {
+	sumLeft := []string{
+		"example.com/x " + none,
+		"example.com/x " + none + " h1:Qw== extra",
+		"example.com/x " + none + " deadbeef",
+		none + " example.com/x h1:Qw==",
+		"require example.com/x " + next,
+	}
+	modLeft := []string{
+		// A comment is no version field.
+		"// see " + next,
+		"require example.com/x v1.0.0 // " + next,
+		// A path is no version: a module's, a package's, or one with the
+		// spelling of a version in the place of the path.
+		"module " + none,
+		"tool example.com/x@" + next,
+		"require " + none + " v1.0.0",
+		"example.com/x " + next + " h1:Qw==",
+		// A directive Go does not know, and one whose argument is no version.
+		"future example.com/x " + next,
+		"toolchain " + next,
+		// A directive Go refuses makes it refuse the file, and the time of an
+		// accepted line is read too.
+		"require example.com/x " + next + "\nfuture example.com/y\n",
+		"module m\nmodule n\n\nrequire example.com/x " + next + "\n",
+		"go 1.27\n\ngo 1.27\n\nrequire example.com/x " + next + "\n",
+		"go " + next + "\nrequire example.com/x " + next + "\n",
+		"godebug x\n\nrequire example.com/x " + next + "\n",
+		"tool a b\n\nrequire example.com/x " + next + "\n",
+		"replace example.com/x/v2 v1.2.3-0." + stamp + "-abcdefabcdef => example.com/y\n",
+		"(\n)\nrequire example.com/x " + next + "\n",
+		"()\nrequire example.com/x " + next + "\n",
+		"require x (\n\texample.com/y " + next + "\n)\n",
+		"require (\n\t" + next + "\n)\n",
+		"retract [ " + next + " , v1.5.0\n",
+		"require example.com/x [" + next + "]",
+		"require example.com/x " + next + " v1.5.0",
+		"require example.com/x",
+		"require example.com/x/v2 v1.2.3-0." + stamp + "-abcdefabcdef",
+		"replace example.com/x " + none + " => ../y " + next,
+		"replace example.com/x => example.com/y",
+		"replace example.com/x " + none + " => example.com/y",
+		"replace example.com/x " + none + " => example.com/y@" + next,
+		"retract " + next + " " + none,
+		"retract [" + next + " v1.5.0]",
+		"retract (" + next + ")",
+		"require `" + next + "`",
+		// A file that is not Go's syntax: Go refuses all of it.
+		"require example.com/x " + next + "\n/* a comment between stars */",
+		"require example.com/x \"" + next,
+		"require (\n\texample.com/x " + next + "\n",
+		"require (\n\texample.com/x " + next + "\n) extra",
+		// No pseudo-version by Go's rule, or no time.
+		"require example.com/x v0.1.2-" + stamp + "-abcdefabcdef",
+		"require example.com/x " + strings.Replace(next, stamp, "21001301"+"000000", 1),
+		"require example.com/x v1.2.3-0.21000101" + "0000-abcdefabcdef",
+		"require example.com/x v01.2.3-0." + stamp + "-abcdefabcdef",
+		"require example.com/x v1.2.3-rc.01.0." + stamp + "-abcdefabcdef",
+		// A record Go accepts, with the version written through an escape:
+		// left as it is, and read.
+		"require example.com/x \"v0.0.0-\\x32" + "100101000000-abcdefabcdef\"",
+	}
+	for i, text := range sum {
+		if got := withoutSumTimestamp(text); got != strings.ReplaceAll(text, stamp, unreadable) {
 			t.Errorf("go.sum case %d: the time is not the only text that is replaced", i+1)
 		}
 	}
-	for i := range mod {
-		mod[i].want = strings.ReplaceAll(mod[i].text, stamp, unreadable)
-		if got := withoutModTimestamp(mod[i].text); got != mod[i].want {
+	for i, text := range mod {
+		if got := withoutModTimestamp(text); got != strings.ReplaceAll(text, stamp, unreadable) {
 			t.Errorf("go.mod case %d: the time is not the only text that is replaced", i+1)
 		}
 	}
-	for i, text := range []string{
-		// go.sum: only the version of a record of three words is read.
-		"example.com/x " + none,
-		"example.com/x " + none + " h1:Qw== extra",
-		none + " example.com/x h1:Qw==",
-		"require example.com/x " + next,
-	} {
+	for i, text := range sumLeft {
 		if got := withoutSumTimestamp(text); got != text {
 			t.Errorf("go.sum case %d of the ones left alone: text is replaced", i+1)
 		}
 	}
-	for i, text := range []string{
-		// go.mod: a comment is no version field, also a block comment that
-		// runs over lines, nor is a module path, a package path, a quoted
-		// text, the line of another file, or a text that is no pseudo-version.
-		"// see " + next,
-		"require example.com/x v1.0.0 // " + next,
-		"/* " + next + " */\nrequire example.com/x v1.0.0",
-		"/*\n" + next + "\n*/\nrequire example.com/x v1.0.0",
-		"require x" + next + " v1.0.0",
-		"require " + none + " v1.0.0",
-		"module " + none,
-		"tool example.com/x@" + next,
-		"example.com/x " + next + " h1:Qw==",
-		"require \"example.com/x\" \"" + next + "\"",
-		"require example.com/x v0.1.2-" + stamp + "-abcdefabcdef",
-		"require example.com/x " + strings.Replace(next, stamp, "20241340"+"000000", 1),
-		"require example.com/x v1.2.3-0." + "20240606" + "12052-abcdefabcdef",
-		"require example.com/x v01.2.3-0." + stamp + "-abcdefabcdef",
-		"require example.com/x v1.2.3-rc.01.0." + stamp + "-abcdefabcdef",
-	} {
+	for i, text := range modLeft {
 		if got := withoutModTimestamp(text); got != text {
 			t.Errorf("go.mod case %d of the ones left alone: text is replaced", i+1)
+		}
+	}
+	// The times are harmless: every eleven digits of every case, also inside
+	// a longer run, is one the register never assigns.
+	every := append(append(append(append([]string{}, sum...), mod...), sumLeft...), modLeft...)
+	for i, text := range every {
+		for offset, shape := range numberShapes(text) {
+			if !unassignable(shape.digits, firstSafeYear) {
+				t.Errorf("case %d holds, at byte %d, a number the register could assign: give the case another time", i+1, offset)
+			}
 		}
 	}
 }
@@ -1524,52 +1920,63 @@ func TestTheScanLeavesModuleTimesAlone(t *testing.T) {
 func TestTheScanDecidesLikeTheOwner(t *testing.T) {
 	main := pick(t, keyMale)
 	made := func(birthday string, sequence int) string { return phpCreate(birthday, sequence, main.Type) }
+	// A number for a year from 2090 on is never assigned, whatever its date.
+	// With the first safe year one year after the inventory's, the date
+	// decides: that is how the rule is tried without making a number for a
+	// date that has passed.
 	cases := []struct {
 		name         string
 		digits       string
 		unassignable bool
 	}{
-		{"the inventory's number, for 2093", main.Value, true},
-		{"a wrong check digit", main.Value[:10] + string('0'+(main.Value[10]-'0'+1)%10), true},
+		{"the inventory's number", main.Value, false},
+		{"a wrong check digit", main.Value[:9] + "00", true},
 		{"a sequence of 999", made(main.Birthday, 999), true},
 		{"a sequence of 0", made(main.Birthday, 0), true},
-		{"a month of 13", made("2093-13-17", main.Sequence), true},
 		{"30 February", made("2093-02-30", main.Sequence), true},
 		{"29 February of a common year", made("2093-02-29", main.Sequence), true},
 		{"a day of 0, which the register issues", made("2093-09-00", main.Sequence), false},
 		{"a day of 37, which the register issues", made("2093-09-37", main.Sequence), false},
+		{"a month of 13, which nothing rules out", made("2093-13-17", main.Sequence), false},
+		{"a bisnummer for 30 February, which nothing rules out", phpCreate("2093-02-30", main.Sequence, 2), false},
 	}
 	for _, c := range cases {
-		if got := unassignable(c.digits, firstSafeYear); got != c.unassignable {
-			t.Errorf("the scan says %s is unassignable: %v, want %v", c.name, got, c.unassignable)
+		if !unassignable(c.digits, firstSafeYear) {
+			t.Errorf("the scan says %s is one the register could assign in a year from 2090 on", c.name)
 		}
-	}
-	// The same number is one the register could assign when the first safe
-	// year is later: that is how the scan is tested without making a number
-	// for a passed date.
-	if unassignable(main.Value, 2094) {
-		t.Error("a number for 2093 is unassignable from 2094 on")
+		if got := unassignable(c.digits, 2094); got != c.unassignable {
+			t.Errorf("the scan says %s is unassignable from 2094 on: %v, want %v", c.name, got, c.unassignable)
+		}
 	}
 
 	none := map[string]bool{}
 	zeros := strings.Repeat("0", 11)
 	for _, c := range []struct{ text, category string }{
 		{"x " + zeros + " y", "holds a number-shaped value that the inventory does not list"},
-		{"x " + made("2093-09-37", main.Sequence) + " y", "holds a number-shaped value with a day of 0 or above 31, which the register issues, and the inventory does not list it"},
 		{"x " + main.Value + " y", "holds a valid number for a year from 2090 on that the inventory does not list"},
 	} {
 		if got := unlisted(c.text, none, firstSafeYear); len(got) != 1 || got[2] != c.category {
 			t.Errorf("the scan does not report one value at byte 2 as %q", c.category)
 		}
 	}
+	// A year later, a value the register may issue is reported as what it is.
+	for _, c := range []struct{ text, category string }{
+		{"x " + made("2093-09-37", main.Sequence) + " y", "holds a number-shaped value with a day of 0 or above 31, which the register issues, and the inventory does not list it"},
+		{"x " + made("2093-13-17", main.Sequence) + " y", "holds a number-shaped value with an encoded month that is no calendar month, which nothing rules out, and the inventory does not list it"},
+		{"x " + main.Value + " y", "holds a valid number for a birth date that has passed, which the register assigns numbers for, and the inventory does not list it"},
+	} {
+		if got := unlisted(c.text, none, 2094); len(got) != 1 || got[2] != c.category {
+			t.Errorf("a year later, the scan does not report one value at byte 2 as %q", c.category)
+		}
+	}
 	// Inside a longer run, a value the register never assigns needs no entry.
-	for _, d := range []string{zeros, made(main.Birthday, 999), main.Value[:10] + "0"} {
+	for _, d := range []string{zeros, made(main.Birthday, 999), main.Value[:9] + "00"} {
 		if got := unlisted("7"+d+"3", none, firstSafeYear); len(got) != 0 {
 			t.Errorf("the scan reports %d values inside a longer run, and wants none", len(got))
 		}
 	}
 	// Inside a longer run, one it may issue does.
-	if got := unlisted("7"+made("2093-09-37", main.Sequence)+"3", none, firstSafeYear); len(got) != 1 {
+	if got := unlisted("7"+made("2093-09-37", main.Sequence)+"3", none, 2094); len(got) != 1 {
 		t.Errorf("the scan reports %d values for a day code inside a longer run, and wants one", len(got))
 	}
 	// A listed value passes.
@@ -1636,10 +2043,12 @@ func TestTheScanDecidesLikeTheOwner(t *testing.T) {
 			t.Errorf("a birthday of an unknown year and day digits %d, with a sequence PHP picks, gives %q, and not the series", day, got)
 		}
 	}
-	// The sequence boundaries, with the inventory's own date: the register
-	// assigns 1 to 998, and PHP picks such a one itself.
+	// The boundaries, with the inventory's own date and with dates of the
+	// 2090s: the register assigns 1 to 998, and PHP picks such a one itself;
+	// with the first safe year one year after the inventory's, a date decides.
 	before := "a valid number for a birth date before 2094, which the register assigns numbers for"
 	dayCode := "a number-shaped value with a day of 0 or above 31, which the register issues"
+	monthOut := "a number-shaped value with an encoded month that is no calendar month, which nothing rules out"
 	at := func(n int) *int { return &n }
 	for i, c := range []struct {
 		birthday  string
@@ -1655,10 +2064,13 @@ func TestTheScanDecidesLikeTheOwner(t *testing.T) {
 		{main.Birthday, at(1000), main.Type, 2094, ""},
 		{main.Birthday, at(-1), main.Type, 2094, ""},
 		{main.Birthday, &main.Sequence, 7, 2094, ""},
-		{"2093-09-37", &main.Sequence, main.Type, firstSafeYear, dayCode},
-		{"2093-09-37", at(999), main.Type, firstSafeYear, dayCode},
-		{"2093-02-30", &main.Sequence, main.Type, firstSafeYear, ""},
+		{"2093-09-37", &main.Sequence, main.Type, 2094, dayCode},
+		{"2093-09-37", at(999), main.Type, 2094, ""},
+		{"2093-02-30", &main.Sequence, main.Type, 2094, ""},
+		{"2093-13-17", &main.Sequence, main.Type, 2094, monthOut},
 		{"2093-13-17", &main.Sequence, main.Type, firstSafeYear, ""},
+		{"2093-02-30", &main.Sequence, 2, 2094, monthOut},
+		{"2093-02-30", &main.Sequence, 2, firstSafeYear, ""},
 		{"2199-10-19", at(2), main.Type, firstSafeYear, ""},
 	} {
 		if got := phpCategory(c.birthday, c.sequence, c.kind, c.firstSafe); got != c.want {
@@ -1711,6 +2123,15 @@ func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 		{"cre" + "ate('0000-00-" + main.Value[4:6] + "', 999)", ""},
 		{"cre" + "ate('2093-09-37', 3)", "makes a number-shaped value with a day of 0 or above 31, which the register issues"},
 		{"cre" + "ate('2093-02-30', 1)", ""},
+		// A year later, a month outside the calendar is no reason, and neither
+		// is a date that does not exist behind a kind that moves the month.
+		// The kind is the one the call writes, or PHP's default.
+		{"cre" + "ate('2093-13-17', 3)", "makes a number-shaped value with an encoded month that is no calendar month, which nothing rules out"},
+		{"cre" + "ate('2093-13-17', 3, 1)", "makes a number-shaped value with an encoded month that is no calendar month, which nothing rules out"},
+		{"cre" + "ate('2093-02-30', 1, 2)", "makes a number-shaped value with an encoded month that is no calendar month, which nothing rules out"},
+		{"cre" + "ate('2093-02-30', 1, 1)", ""},
+		{"cre" + "ate('2093-02-30', 1, KIND)", "makes a number-shaped value with an encoded month that is no calendar month, which nothing rules out"},
+		{"cre" + "ate('1899-02-30', 998)", ""},
 	} {
 		got := birthdayProblems(c.call, false, 2094)
 		gotCategory := ""
@@ -1939,11 +2360,7 @@ func TestTheScanReportsAPlaceAndACategoryOnly(t *testing.T) {
 	if !slices.Equal(expected, reported) {
 		// Nothing of the findings is printed here: a place or a category can
 		// carry text out of a file. The checks below say what kind of text.
-		at := 0
-		for at < len(expected) && at < len(reported) && expected[at] == reported[at] {
-			at++
-		}
-		t.Errorf("the scan reports %d findings, and %d are expected: the sorted lists differ from entry %d on", len(reported), len(expected), at+1)
+		t.Error(listDifference(expected, reported))
 	}
 
 	// None of it carries text out of a file: no eleven digits in any script,
