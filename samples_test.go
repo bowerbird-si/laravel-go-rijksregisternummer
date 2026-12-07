@@ -54,12 +54,13 @@ func inventoryKeys(t testing.TB, inv inventory) []string {
 	return keys
 }
 
-// pick returns the inventory number with the given key.
+// pick returns the inventory number with the given key. A failure does not
+// print the key: the tests of the scan report none.
 func pick(t testing.TB, key string) inventoryNumber {
 	t.Helper()
 	n, ok := loadInventory(t).Numbers[key]
 	if !ok {
-		t.Fatalf("the inventory has no number %q: it changed, so pick another", key)
+		t.Fatal("the inventory has no number under the key a test picks: it changed, so pick another")
 	}
 	if !elevenASCII(n.Value) {
 		t.Fatal("the inventory lists a value that is not 11 ASCII digits")

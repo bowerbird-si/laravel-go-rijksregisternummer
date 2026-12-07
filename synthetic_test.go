@@ -79,10 +79,10 @@ import (
 // source (\uXXXX, \UXXXXXXXX, \xXX and octal), or percent-encoded: the other
 // bytes of a digit's encoding do not separate it from its neighbours. Two
 // things are left alone: a token of 40 or 64 hexadecimal characters with a
-// letter in it, a commit id or a checksum; and, in the version field of a
-// module record in go.mod or go.sum, the fourteen digits of the time in a Go
-// pseudo-version, vX.Y.Z-yyyymmddhhmmss-abcdefabcdef, which Go writes.
-// Everything else in those two files is read.
+// letter in it, a commit id or a checksum; and, in a version field of go.mod
+// or of a record of go.sum, the fourteen digits of the time in a Go
+// pseudo-version by Go's own grammar, which Go writes. Everything else in
+// those two files is read.
 //
 // The scan is a backstop, not a proof. It does not find a number that is split
 // across lines, built at run time from parts, written in hexadecimal, or
@@ -91,6 +91,8 @@ import (
 // its number in the list of `git ls-files`, the line and the byte, and fixed
 // words. Neither can carry text out of a file: not a number, a path, a key of
 // the inventory, a call, a count read from the file, or an error's message.
+// The failure messages of the scan's own tests keep to the same: a role, a
+// row or a case number, and what went wrong.
 
 // firstSafeYear and lastSafeYear are the birth years of a valid made-up
 // number. Nobody is born in them yet. Review before the first one.
@@ -184,8 +186,11 @@ func scanRepository(t *testing.T, root string, firstSafe int) []finding {
 			add(file, "is neither a regular file nor a symbolic link, so the scan cannot read it")
 			continue
 		}
-		if name := filepath.Base(path); name == "go.sum" || name == "go.mod" {
-			text = withoutTimestamps(text)
+		switch filepath.Base(path) {
+		case "go.mod":
+			text = withoutModTimestamp(text)
+		case "go.sum":
+			text = withoutSumTimestamp(text)
 		}
 		seen += len(numberShapes(text))
 		for offset, category := range unlisted(text, registered, firstSafe) {
@@ -653,21 +658,61 @@ func unlisted(text string, registered map[string]bool, firstSafe int) map[int]st
 	return found
 }
 
-// pseudoVersionTime matches a whole Go pseudo-version and captures the
-// fourteen digits of its time: vX.Y.Z-yyyymmddhhmmss-abcdefabcdef, with -0.
-// between the base version and the time when the base is a release, and with
-// the base's pre-release identifiers before that. Go writes it in go.mod and
-// go.sum.
-var pseudoVersionTime = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+-(?:(?:[0-9A-Za-z-]+\.)*0\.)?(20[0-9]{12})-[0-9a-f]{12}$`)
+// pseudoVersion is Go's grammar for a pseudo-version: what
+// golang.org/x/mod/module accepts from IsPseudoVersion and PseudoVersionTime
+// (pseudo.go and semver.go, v0.43.0), with the time captured. It is
+// vX.0.0-yyyymmddhhmmss-rev, vX.Y.Z-0.yyyymmddhhmmss-rev or
+// vX.Y.Z-pre.0.yyyymmddhhmmss-rev, with a build suffix or without. The
+// numbers have no leading zeros, a numeric identifier of pre has none, and
+// the time is a real one.
+var pseudoVersion = regexp.MustCompile(`^v(?:0|[1-9][0-9]*)\.(?:0\.0-|(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-(?:(?:0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)\.)*0\.)(\d{14})-[A-Za-z0-9]+(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$`)
 
-// withoutTimestamps replaces the time in the version field of the module
-// records of go.mod or go.sum, and in no other text: not in a comment, not in
-// a field that is no version, and not when the fourteen digits are no time.
-// The length of every line stays.
-func withoutTimestamps(text string) string {
+// withoutSumTimestamp replaces the time of the pseudo-version that is the
+// version of a record of text, go.sum: a module path, a version with /go.mod
+// after it or without, and a hash that starts with h1:. Any other line of the
+// file stays as it is. The length of every line stays.
+func withoutSumTimestamp(text string) string {
 	lines := strings.Split(text, "\n")
 	for i, line := range lines {
-		lines[i] = maskLine(line)
+		words := wordsOf(line)
+		if len(words) == 3 && strings.HasPrefix(words[2].text, "h1:") {
+			lines[i] = maskTime(line, words[1], strings.TrimSuffix(words[1].text, "/go.mod"))
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// withoutModTimestamp replaces the time of each pseudo-version that is a
+// version field of text, go.mod: after the module path of a require or an
+// exclude line, on each side of a replace line that has one, and in a
+// retract. Comments, module paths and any other text stay as they are. The
+// length of every line stays.
+func withoutModTimestamp(text string) string {
+	lines := strings.Split(text, "\n")
+	block := ""
+	for i, words := range modCode(text) {
+		if len(words) == 0 {
+			continue
+		}
+		var fields []word
+		switch {
+		case block != "" && words[0].text == ")":
+			block = ""
+		case block != "":
+			fields = versionFields(block, words)
+			if words[len(words)-1].text == ")" {
+				block = ""
+			}
+		default:
+			args := words[1:]
+			if len(args) > 0 && args[len(args)-1].text == "(" {
+				block, args = words[0].text, args[:len(args)-1]
+			}
+			fields = versionFields(words[0].text, args)
+		}
+		for _, w := range fields {
+			lines[i] = maskTime(lines[i], w, strings.Trim(w.text, "[],"))
+		}
 	}
 	return strings.Join(lines, "\n")
 }
@@ -682,12 +727,12 @@ type word struct {
 func wordsOf(line string) []word {
 	var words []word
 	for i := 0; i < len(line); {
-		if line[i] == ' ' || line[i] == '\t' || line[i] == '\r' {
+		if strings.ContainsRune(" \t\r", rune(line[i])) {
 			i++
 			continue
 		}
 		j := i
-		for j < len(line) && line[j] != ' ' && line[j] != '\t' && line[j] != '\r' {
+		for j < len(line) && !strings.ContainsRune(" \t\r", rune(line[j])) {
 			j++
 		}
 		words = append(words, word{line[i:j], i})
@@ -696,47 +741,99 @@ func wordsOf(line string) []word {
 	return words
 }
 
-// maskLine replaces the time in the version field of one line of go.mod or
-// go.sum. A line of three words whose last is a hash is a record of go.sum,
-// and its version is the second word. Any other line is read as a line of
-// go.mod, where the version field is a word outside comments that is a
-// pseudo-version: a module path is never one.
-func maskLine(line string) string {
-	words := wordsOf(line)
-	if len(words) == 0 {
-		return line
-	}
-	if strings.HasPrefix(words[len(words)-1].text, "h1:") {
-		if len(words) == 3 {
-			return maskVersion(line, words[1])
+// modCode reads text as go.mod, line by line: the words of each line that are
+// code, with their offsets. A comment is left out, also a block comment that
+// runs over lines, and a quoted string is one word with its quotes.
+func modCode(text string) [][]word {
+	var out [][]word
+	inComment := false
+	for _, line := range strings.Split(text, "\n") {
+		var words []word
+		for i := 0; i < len(line); {
+			switch {
+			case inComment:
+				if end := strings.Index(line[i:], "*/"); end >= 0 {
+					i, inComment = i+end+2, false
+				} else {
+					i = len(line)
+				}
+			case strings.HasPrefix(line[i:], "/*"):
+				i, inComment = i+2, true
+			case strings.HasPrefix(line[i:], "//"):
+				i = len(line)
+			case strings.ContainsRune(" \t\r", rune(line[i])):
+				i++
+			case line[i] == '"':
+				j := i + 1
+				for j < len(line) && line[j] != '"' {
+					if line[j] == '\\' {
+						j++
+					}
+					j++
+				}
+				end := min(j+1, len(line))
+				words = append(words, word{line[i:end], i})
+				i = end
+			default:
+				// A word ends at a blank, at a quote and where a comment
+				// starts, and is at least this byte: a slash of a module path
+				// is part of the word, and the loop moves on.
+				j := i
+				for j < len(line) && !strings.ContainsRune(" \t\r\"", rune(line[j])) && !strings.HasPrefix(line[j:], "//") && !strings.HasPrefix(line[j:], "/*") {
+					j++
+				}
+				words = append(words, word{line[i:j], i})
+				i = j
+			}
 		}
-		return line
+		out = append(out, words)
 	}
-	end := len(line)
-	if at := strings.Index(line, "//"); at >= 0 {
-		end = at
-	}
-	masked := line
-	for _, w := range words {
-		if w.at < end {
-			masked = maskVersion(masked, w)
-		}
-	}
-	return masked
+	return out
 }
 
-// maskVersion replaces the time in a word that is a pseudo-version, as go.sum
-// writes one too, with /go.mod after it, and leaves any other word as it is.
-// The length does not change.
-func maskVersion(line string, w word) string {
-	m := pseudoVersionTime.FindStringSubmatchIndex(strings.TrimSuffix(w.text, "/go.mod"))
+// versionFields gives the words that are versions in the arguments of a
+// directive of go.mod: the second word of a require or an exclude line, and
+// of each side of a replace line that has one; every word of a retract, where
+// a version can carry the brackets and the comma of an interval.
+func versionFields(directive string, args []word) []word {
+	switch directive {
+	case "require", "exclude":
+		if len(args) == 2 {
+			return args[1:2]
+		}
+	case "retract":
+		return args
+	case "replace":
+		fields := []word{}
+		// Before the arrow are a module path and, as the second word, a
+		// version when there is one; after it a module path and, as the
+		// second word again, a version when there is one.
+		if at := slices.IndexFunc(args, func(w word) bool { return w.text == "=>" }); at >= 0 {
+			if at == 2 {
+				fields = append(fields, args[1])
+			}
+			if len(args) == at+3 {
+				fields = append(fields, args[at+2])
+			}
+		}
+		return fields
+	}
+	return nil
+}
+
+// maskTime replaces the time in w when core, which is w as its file writes a
+// version, is a Go pseudo-version with a real time, and leaves line as it is
+// for any other word. The length does not change.
+func maskTime(line string, w word, core string) string {
+	m := pseudoVersion.FindStringSubmatchIndex(core)
 	if m == nil {
 		return line
 	}
-	if _, err := time.Parse("20060102150405", w.text[m[2]:m[3]]); err != nil {
+	if _, err := time.Parse("20060102150405", core[m[2]:m[3]]); err != nil {
 		return line
 	}
-	from, to := w.at+m[2], w.at+m[3]
+	from := w.at + strings.Index(w.text, core) + m[2]
+	to := from + m[3] - m[2]
 	return line[:from] + strings.Repeat("x", to-from) + line[to:]
 }
 
@@ -1088,34 +1185,24 @@ func scanGo(source string) goTokens {
 		at := file.Offset(pos)
 		switch tok {
 		case token.STRING:
-			// The scanner strips carriage returns from a raw string's text, so
-			// its length is not the literal's: the end is found in the source.
-			tokens.strings = append(tokens.strings, [2]int{at, literalEnd(source, at)})
+			// The scanner's text of an interpreted string is its source, up
+			// to the end of the line when the string is not terminated. That
+			// of a raw string leaves carriage returns out, so its end is read
+			// from the source instead: after the closing backtick.
+			end := len(source)
+			if source[at] == '`' {
+				if closing := strings.IndexByte(source[at+1:], '`'); closing >= 0 {
+					end = at + closing + 2
+				}
+			} else {
+				end = at + len(lit)
+			}
+			tokens.strings = append(tokens.strings, [2]int{at, end})
 		case token.COMMENT:
 			tokens.comments[at] = lit
 		}
 	}
 	return tokens
-}
-
-// literalEnd gives the offset after the string literal that starts at at.
-func literalEnd(source string, at int) int {
-	switch source[at] {
-	case '`':
-		if end := strings.IndexByte(source[at+1:], '`'); end >= 0 {
-			return at + 1 + end + 1
-		}
-	case '"':
-		for i := at + 1; i < len(source); i++ {
-			switch source[i] {
-			case '\\':
-				i++
-			case '"':
-				return i + 1
-			}
-		}
-	}
-	return len(source)
 }
 
 // lineComment reports whether a line comment starts exactly at at.
@@ -1201,10 +1288,15 @@ func lineColumn(text string, offset int) (int, int) {
 
 // The scan is a gate, so its own reading is checked, with numbers that exist
 // nowhere but at run time and in memory: the inventory's, and a value that is
-// no number. No number for a date that has passed is made, and no complete
-// input of a number of an unknown year is written, not even here: what the
-// scan reports for one is seen with firstSafe set one year after the year of
-// the inventory's number, or with a birth expression that has no sequence.
+// no number. In the tests of the scan's decisions, no number the register
+// could assign for a date that has passed or for an unknown year is made, and
+// no complete input of one is written or assembled: what the scan reports for
+// one is seen with firstSafe set one year after the year of the inventory's
+// number, with dates of the 2090s, or with a birth expression that has no
+// sequence. Two checks are apart from that, and work on inputs the fixtures
+// list, which are the owner's, unassignable or of the 2090s: the inventory's
+// own check, which recomputes each listed number from its inputs, and the
+// comparison of the scan's decision from inputs with those numbers.
 
 // TestEveryDecimalSetStartsWhereTheTableSays holds the scan's reading of
 // other scripts' digits to a table written out here, so that a change in this
@@ -1350,34 +1442,81 @@ func TestTheScanReadsEverySpelling(t *testing.T) {
 	if got := len(numberShapes("abc" + zeros + "zz")); got != 1 {
 		t.Errorf("a hexadecimal token that is no commit id: %d values, want 1", got)
 	}
-	// In go.mod and go.sum, the time of a pseudo-version is not read where it
-	// is a version field. Everything else stays as it is.
-	stamp, unreadable := "20261204000000", strings.Repeat("x", 14)
-	for name, c := range map[string]struct{ text, want string }{
-		"a record of go.sum":                        {"example.com/x v0.1.2-" + stamp + "-abcdef012345 h1:QWERTYUIOPasdfghjklZXCvbnm0123456789ABCD=", "example.com/x v0.1.2-" + unreadable + "-abcdef012345 h1:QWERTYUIOPasdfghjklZXCvbnm0123456789ABCD="},
-		"a record of go.mod's hash in go.sum":       {"example.com/x v0.1.2-" + stamp + "-abcdefabcdef/go.mod h1:QwERTYUIOPasdfghjklZXCvbnm0123456789ABC=", "example.com/x v0.1.2-" + unreadable + "-abcdefabcdef/go.mod h1:QwERTYUIOPasdfghjklZXCvbnm0123456789ABC="},
-		"a pseudo-version of a release":             {"example.com/x v0.1.3-0." + stamp + "-abcdefabcdef h1:Qw==", "example.com/x v0.1.3-0." + unreadable + "-abcdefabcdef h1:Qw=="},
-		"a pseudo-version of a pre-release":         {"example.com/x v1.2.3-pre.0." + stamp + "-abcdefabcdef h1:Qw==", "example.com/x v1.2.3-pre.0." + unreadable + "-abcdefabcdef h1:Qw=="},
-		"a require of go.mod":                       {"require example.com/x v0.1.2-" + stamp + "-abcdefabcdef", "require example.com/x v0.1.2-" + unreadable + "-abcdefabcdef"},
-		"a replace of go.mod":                       {"replace example.com/x => ../x v0.1.2-" + stamp + "-abcdefabcdef", "replace example.com/x => ../x v0.1.2-" + unreadable + "-abcdefabcdef"},
-		"a line of a require block, with a comment": {"\texample.com/x v0.1.2-" + stamp + "-abcdefabcdef // indirect", "\texample.com/x v0.1.2-" + unreadable + "-abcdefabcdef // indirect"},
-	} {
-		if got := withoutTimestamps(c.text); got != c.want {
-			t.Errorf("in %s, the time is not the only text that is replaced", name)
+}
+
+// TestTheScanLeavesModuleTimesAlone holds what the scan does not read in
+// go.mod and in go.sum: the time of a Go pseudo-version, where the file has a
+// version. Every positive case is a pseudo-version by Go's own grammar, and
+// every negative case stays as it is, byte for byte.
+func TestTheScanLeavesModuleTimesAlone(t *testing.T) {
+	// The time is written in two parts: in one, its first eleven digits make a
+	// valid number for a date that has passed, and this file may hold none.
+	stamp, unreadable := "20240606"+"120523", strings.Repeat("x", 14)
+	none := "v0.0.0-" + stamp + "-5a60cdf6a761"
+	next := "v1.2.3-0." + stamp + "-abcdefabcdef"
+	pre := "v1.2.3-rc.1.0." + stamp + "-abcdefabcdef"
+	inc := "v1.2.4-0." + stamp + "-abcdefabcdef+incompatible"
+	type record struct{ text, want string }
+	sum := []record{
+		{"example.com/x " + none + " h1:Qw==", ""},
+		{"example.com/x " + none + "/go.mod h1:Qw==", ""},
+		{"example.com/x " + next + " h1:Qw==", ""},
+		{"example.com/x " + pre + " h1:Qw==", ""},
+		{"example.com/x " + inc + " h1:Qw==", ""},
+	}
+	mod := []record{
+		{"require example.com/x " + next, ""},
+		{"require (\n\texample.com/x " + next + " // indirect\n)", ""},
+		{"replace example.com/x " + none + " => example.com/y " + next, ""},
+		{"replace example.com/x => example.com/y " + next, ""},
+		{"exclude example.com/x " + none, ""},
+		{"retract (\n\t" + none + " // broken\n\t[" + next + ", v1.5.0]\n)", ""},
+	}
+	for i := range sum {
+		sum[i].want = strings.ReplaceAll(sum[i].text, stamp, unreadable)
+		if got := withoutSumTimestamp(sum[i].text); got != sum[i].want {
+			t.Errorf("go.sum case %d: the time is not the only text that is replaced", i+1)
 		}
 	}
-	for name, text := range map[string]string{
-		"a comment that holds the version":       "// see v0.1.2-" + stamp + "-abcdefabcdef",
-		"a comment after other words":            "require example.com/x v1.0.0 // v0.1.2-" + stamp + "-abcdefabcdef",
-		"a word that holds a version":            "xv0.1.2-" + stamp + "-abcdefabcdef",
-		"a module path that ends like a version": "example.com/x/v0.1.2-" + stamp + "-abcdefabcdef v1.0.0",
-		"fourteen digits that are no time":       "example.com/x v0.1.2-20261340000000-abcdefabcdef h1:Qw==",
-		"the version in the first field":         "v0.1.2-" + stamp + "-abcdefabcdef example.com/x h1:Qw==",
-		"text that is no module record":          "x " + stamp + "-abcdefabcdef y",
-		"the version without revision":           "example.com/x v0.1.2-" + stamp,
+	for i := range mod {
+		mod[i].want = strings.ReplaceAll(mod[i].text, stamp, unreadable)
+		if got := withoutModTimestamp(mod[i].text); got != mod[i].want {
+			t.Errorf("go.mod case %d: the time is not the only text that is replaced", i+1)
+		}
+	}
+	for i, text := range []string{
+		// go.sum: only the version of a record of three words is read.
+		"example.com/x " + none,
+		"example.com/x " + none + " h1:Qw== extra",
+		none + " example.com/x h1:Qw==",
+		"require example.com/x " + next,
 	} {
-		if got := withoutTimestamps(text); got != text {
-			t.Errorf("in %s, text is replaced that is no time of a version field", name)
+		if got := withoutSumTimestamp(text); got != text {
+			t.Errorf("go.sum case %d of the ones left alone: text is replaced", i+1)
+		}
+	}
+	for i, text := range []string{
+		// go.mod: a comment is no version field, also a block comment that
+		// runs over lines, nor is a module path, a package path, a quoted
+		// text, the line of another file, or a text that is no pseudo-version.
+		"// see " + next,
+		"require example.com/x v1.0.0 // " + next,
+		"/* " + next + " */\nrequire example.com/x v1.0.0",
+		"/*\n" + next + "\n*/\nrequire example.com/x v1.0.0",
+		"require x" + next + " v1.0.0",
+		"require " + none + " v1.0.0",
+		"module " + none,
+		"tool example.com/x@" + next,
+		"example.com/x " + next + " h1:Qw==",
+		"require \"example.com/x\" \"" + next + "\"",
+		"require example.com/x v0.1.2-" + stamp + "-abcdefabcdef",
+		"require example.com/x " + strings.Replace(next, stamp, "20241340"+"000000", 1),
+		"require example.com/x v1.2.3-0." + "20240606" + "12052-abcdefabcdef",
+		"require example.com/x v01.2.3-0." + stamp + "-abcdefabcdef",
+		"require example.com/x v1.2.3-rc.01.0." + stamp + "-abcdefabcdef",
+	} {
+		if got := withoutModTimestamp(text); got != text {
+			t.Errorf("go.mod case %d of the ones left alone: text is replaced", i+1)
 		}
 	}
 }
@@ -1468,17 +1607,21 @@ func TestTheScanDecidesLikeTheOwner(t *testing.T) {
 	// The same for dates of the 2090s, whose numbers can be made and
 	// compared: every combination of a date that exists or does not, a
 	// sequence the register assigns or not, and a kind.
+	combination := 0
 	for _, birthday := range []string{main.Birthday, "2096-00-99", "2093-09-00", "2093-09-37", "2093-02-30", "2093-13-17"} {
 		for _, sequence := range []int{0, 3, 999, 1000} {
 			for _, kind := range []int{1, 2, 4, 5} {
 				number := phpCreate(birthday, sequence, kind)
 				for _, year := range []int{firstSafeYear, 2094} {
+					combination++
 					// PHP makes no number of a sequence it can not write in
 					// three digits: its constructor refuses the text.
 					fromNumber := len(number) == 11 && !unassignable(number, year)
 					fromInputs := phpCategory(birthday, &sequence, kind, year) != ""
 					if fromNumber != fromInputs {
-						t.Errorf("with a birthday of %s, a sequence of %d and a kind of %d: the number says the register could assign it: %v, and the inputs say: %v, for a first safe year of %d", birthday, sequence, kind, fromNumber, fromInputs, year)
+						// The inputs are not printed: together they are a
+						// complete input.
+						t.Errorf("combination %d: the number says the register could assign it: %v, and the inputs say: %v, for a first safe year of %d", combination, fromNumber, fromInputs, year)
 					}
 				}
 			}
@@ -1611,15 +1754,18 @@ func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 	}
 }
 
+// linesOf gives the lines of the file the tests read for its calls, a file
+// that builds no number. A failure names it by its role, never by its path:
+// a test of the scan reports no path either.
 func linesOf(t *testing.T, path string) []string {
 	t.Helper()
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("%s cannot be read: %s", path, errKind(err))
+		t.Fatalf("the quiet file cannot be read: %s", errKind(err))
 	}
 	lines := strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
 	if len(lines) < 3 {
-		t.Fatalf("%s has %d lines, want at least 3", path, len(lines))
+		t.Fatalf("the quiet file has %d lines, want at least 3", len(lines))
 	}
 	return lines
 }
@@ -1661,7 +1807,7 @@ func plantRepository(t *testing.T) planted {
 	ofCase := derivations["case-create-sequence-1000"]
 	theCase, ok := createInputs(t, ".")[ofCase.ofCase]
 	if !ok {
-		t.Fatal("the create cases have no case " + ofCase.ofCase)
+		t.Fatal("the create cases have no case that a derived value of the inventory names")
 	}
 
 	root := t.TempDir()
@@ -1791,10 +1937,13 @@ func TestTheScanReportsAPlaceAndACategoryOnly(t *testing.T) {
 	slices.Sort(expected)
 	slices.Sort(reported)
 	if !slices.Equal(expected, reported) {
-		t.Errorf("the scan reports %d findings, and %d are expected", len(reported), len(expected))
-		for i, f := range found {
-			t.Errorf("  finding %d, at %s, with a category of %d characters: %s (%d)", i, f.place, len(f.category), f.category, len(f.category))
+		// Nothing of the findings is printed here: a place or a category can
+		// carry text out of a file. The checks below say what kind of text.
+		at := 0
+		for at < len(expected) && at < len(reported) && expected[at] == reported[at] {
+			at++
 		}
+		t.Errorf("the scan reports %d findings, and %d are expected: the sorted lists differ from entry %d on", len(reported), len(expected), at+1)
 	}
 
 	// None of it carries text out of a file: no eleven digits in any script,
@@ -1841,13 +1990,15 @@ func TestAMarkerHasAuthorityOnlyAsALineComment(t *testing.T) {
 	}
 }
 
-// TestTheScanReadsARawStringToItsEnd holds that a raw string literal is a
-// string up to its closing backtick, whatever ends its lines. Go's scanner
-// leaves carriage returns out of a raw string's text, so its length is not
-// the literal's: the end is read from the source. A call in the last line of
-// such a string is not Go code, so a marker after the string excuses nothing,
-// and the scan says so for the call and for the marker's count.
-func TestTheScanReadsARawStringToItsEnd(t *testing.T) {
+// TestTheScanReadsAStringToItsEnd holds that a string literal is a string as
+// Go's scanner reads it. A raw string's text loses its carriage returns in
+// the scanner, so its end is read from the source, after the closing
+// backtick. A call in the last line of such a string is not Go code, so a
+// marker after the string excuses nothing, and the scan says so for the call
+// and for the marker's count. An interpreted string that is not terminated
+// ends at its line, as the scanner ends it: what follows on the next line is
+// code again, and a marker there has authority.
+func TestTheScanReadsAStringToItsEnd(t *testing.T) {
 	marker := markerHead + markerTail
 	goCall := "rrn.Create(rrn.Born" + "On(2093, time.September, 17), 3, rrn.KindRijksregisternummer)"
 	want := []string{
@@ -1866,5 +2017,11 @@ func TestTheScanReadsARawStringToItsEnd(t *testing.T) {
 		if !slices.Equal(got, want) {
 			t.Errorf("with lines that end in %s: the scan reports %d findings, and wants the call and the marker's count", name, len(got))
 		}
+	}
+	// The string of the first line is not terminated. The call of the second
+	// line is in code, and the marker of that line excuses it: no finding.
+	text := "var s = \"not terminated\nvar _ = " + goCall + " " + marker + "1 call: planted, the line holds one\n"
+	if got := callFindings(text, "zz.go", 2094); len(got) != 0 {
+		t.Errorf("after an interpreted string that is not terminated: the scan reports %d findings, and wants none", len(got))
 	}
 }
