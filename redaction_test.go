@@ -78,11 +78,12 @@ var handedVerbs = []string{
 	"%v", "%s", "%+v", "%#v", "%d", "%c", "%x", "%X", "%q", "%o", "%O", "%b", "%U", "%e", "%g", "%t", "%10v", "%-10d", "%!v",
 }
 
-// promisedVerbs are the verbs fmt hands to a type's Format method: every verb
-// of the package that takes an argument, with the flags, the width and the
-// precision, and two verbs that fit nothing. %T, %p and %w are not among
-// them. The two that fit nothing are put together at run time: go vet reads
-// a format string.
+// promisedVerbs are spellings of the verbs fmt hands to a type's Format
+// method: every verb of the package that takes an argument, with flags, a
+// width and a precision on some, and two verbs that fit nothing. %T, %p
+// and %w are not among them. promisedFormats has every spelling. The verbs
+// that fit nothing are put together at run time: go vet reads a format
+// string.
 var promisedVerbs = []string{
 	"%v", "%+v", "%-v", "%#v", "%5v", "%-5v", "%05v", "%.2v",
 	"%s", "%+s", "%5s", "%-5s",
@@ -96,6 +97,38 @@ var promisedVerbs = []string{
 	"%g", "%+g", "%.2g", "%G", "%.2G",
 	"%t", "%+t", "%5t",
 	"%" + "k", "%" + "µ",
+}
+
+// promisedFormats are every spelling of a verb fmt hands to a type's
+// Format method: each letter but T, p and w, and three verbs of other
+// scripts, each behind every pair of flags at most, with a width and a
+// precision or without. They are put together at run time: go vet reads a
+// format string.
+func promisedFormats() []string {
+	var verbs []rune
+	for letter := rune('a'); letter <= 'z'; letter++ {
+		if letter != 'p' && letter != 'w' {
+			verbs = append(verbs, letter)
+		}
+	}
+	for letter := rune('A'); letter <= 'Z'; letter++ {
+		if letter != 'T' {
+			verbs = append(verbs, letter)
+		}
+	}
+	verbs = append(verbs, 'µ', 'é', '日')
+	flags := []string{"", "+", "-", "#", " ", "0", "+-", "+#", "+ ", "+0", "-#", "- ", "-0", "# ", "#0", " 0"}
+	var formats []string
+	for _, f := range flags {
+		for _, width := range []string{"", "3", "10"} {
+			for _, precision := range []string{"", ".2"} {
+				for _, verb := range verbs {
+					formats = append(formats, "%"+f+width+precision+string(verb))
+				}
+			}
+		}
+	}
+	return formats
 }
 
 // pointerVerbs are the verbs that print a pointer without a bad-verb
@@ -298,7 +331,9 @@ func TestEachPrintingMethodNeverGivesTheNumber(t *testing.T) {
 			t.Errorf("LogValue of %s is not a string that holds what was looked for", c.name)
 		}
 	}
-	for _, verb := range promisedVerbs {
+	formats := append([]string{}, promisedVerbs...)
+	formats = append(formats, promisedFormats()...)
+	for _, verb := range formats {
 		if got := fmt.Sprintf(verb, n); got != mask {
 			t.Errorf("fmt with a verb it hands to the type does not give the redacted form for a number")
 		}
