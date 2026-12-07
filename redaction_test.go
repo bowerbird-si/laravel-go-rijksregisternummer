@@ -470,15 +470,22 @@ func TestFmtCallsFormatThenErrorThenString(t *testing.T) {
 		}
 	}
 	// %d asks neither method: it prints the field as reflection sees it,
-	// each byte of the digits by its decimal code, and nothing else.
+	// and nothing else: the Number as a struct around an array, each byte of
+	// the digits by its decimal code.
 	digits := n.Digits()
 	codes := make([]string, len(digits))
 	for i := 0; i < len(digits); i++ {
 		codes[i] = strconv.Itoa(int(digits[i]))
 	}
-	printed := strings.FieldsFunc(fmt.Sprintf("%d", stringError{number: n}), func(r rune) bool { return r < '0' || r > '9' })
-	if strings.Join(printed, " ") != strings.Join(codes, " ") {
-		t.Errorf("with %%d, an error with an Error method and a String method did not print its field as the decimal codes of its bytes")
+	exact := func(out string) bool { return out == "{{["+strings.Join(codes, " ")+"]}}" }
+	wrapped := stringError{number: n}
+	if !exact(fmt.Sprintf("%d", wrapped)) {
+		t.Errorf("with %%d, an error with an Error method and a String method did not print only its field, as the decimal codes of its bytes")
+	}
+	// The comparison is exact: the rendering with a method's text before it
+	// is not it.
+	if exact(wrapped.Error() + " " + fmt.Sprintf("%d", wrapped)) {
+		t.Error("a rendering with a method's text before it was taken for the field alone")
 	}
 }
 
