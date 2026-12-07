@@ -233,8 +233,9 @@ func (n Number) Format(f fmt.State, _ rune) {
 // TextMarshaler, a byte slice as text, an error's message, and any other
 // value as fmt prints it with %+v: so it prints the Number in an exported
 // field of an ordinary struct redacted, and the bytes of one in an unexported
-// field. The JSON handler writes an error's message, and marshals any other
-// value as encoding/json does: so it writes the number of a Number in an
+// field. The JSON handler marshals any other value as encoding/json does: an
+// error's message, unless the error has a MarshalJSON method, and otherwise
+// what its fields and methods say. So it writes the number of a Number in an
 // exported field of an ordinary struct, also behind a pointer to the struct,
 // and leaves an unexported field out. Log such a value by its fields, or give
 // it a LogValue method of its own.

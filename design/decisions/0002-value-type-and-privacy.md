@@ -44,10 +44,10 @@ gender. A number that ends up in a log, an error report or a panic message is a 
   says to pass `n.String()` where the format string or the handler is not under the application's
   control. A value that holds a `Number` is logged and marshaled as that value is: `slog`'s text
   handler writes a `TextMarshaler`'s text, an error's message, and any other value as `fmt`
-  prints it with `%+v`; `slog`'s JSON handler writes an error's message, and marshals any other
-  value as `encoding/json` does, which writes the number through `MarshalText` where the field is
-  exported. Split storage of the digits was considered and not done: a reader who knows the type
-  can put any two arrays together.
+  prints it with `%+v`; `slog`'s JSON handler marshals a value as `encoding/json` does, an
+  error's message unless the error has a `MarshalJSON` method, which writes the number through
+  `MarshalText` where the field is exported. Split storage of the digits was considered and not
+  done: a reader who knows the type can put any two arrays together.
 - No error message and no panic contains the input. The sentinels have fixed messages, `Scan` names
   the kind of a value it cannot read, never the value (a type's name can carry a struct tag), and
   `MustParse` panics with a fixed prefix and the error's message.

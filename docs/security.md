@@ -96,9 +96,10 @@ tests that hold each control, is in [`design/threat-model.md`](../design/threat-
   does with `%+v`: it prints a `Number` in an exported field redacted, and the bytes of one in
   an unexported field. JSON of the value, and `slog`'s JSON handler for it, write the number
   through `MarshalText` where an exported field holds the `Number`, or a pointer to a struct
-  that does; an unexported field is left out. A type's own `MarshalText`, `MarshalJSON` or
-  `Format` method decides what is written instead, and the text handler writes an error's
-  message. Log such a value by its fields, or give it a `LogValue` method.
+  that does; an unexported field is left out. Both handlers write an error's message, unless the
+  error has a `MarshalJSON` method for the JSON handler. A type's own `MarshalText`, `MarshalJSON`
+  or `Format` method decides what is written instead. Log such a value by its fields, or give it
+  a `LogValue` method.
 - **A log handler of your own, or a logging boundary you don't control.** What a handler writes is
   its decision, made before or after it resolves attributes. The built-in handlers resolve a
   `Number` attribute and write `xx.xx.xx-xxx.xx` for a nonzero `Number`, an empty string for

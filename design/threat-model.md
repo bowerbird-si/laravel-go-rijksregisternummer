@@ -103,9 +103,10 @@ design is shared with laravel-rust-rijksregisternummer, which owns the test fixt
   text of a `TextAppender` or a `TextMarshaler`, a byte slice as text, an error's message, and
   any other value as `fmt` prints it with `%+v`: so it prints a `Number` in an exported field of
   an ordinary struct redacted, and the bytes of one in an unexported field. `slog`'s JSON handler
-  writes an error's message, and marshals any other value as `encoding/json` does: it writes the
-  number of a `Number` in an exported field, also behind a pointer to the struct, and leaves an
-  unexported field out. A handler's output is the handler's decision, before or after it resolves
+  marshals a value as `encoding/json` does: an error's message, unless the error has a
+  `MarshalJSON` method, and otherwise what its fields and methods say. So it writes the number of
+  a `Number` in an exported field, also behind a pointer to the struct, and leaves an unexported
+  field out. A handler's output is the handler's decision, before or after it resolves
   attributes. Log such a value by its fields
   (`redaction_test.go::TestSlogJsonHandlerMarshalsAnEnclosingValue`,
   `TestSlogHandlersOfAValueWithAnUnexportedNumber`,
