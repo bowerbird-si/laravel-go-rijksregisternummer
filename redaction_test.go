@@ -388,13 +388,21 @@ type holdsError struct{ number rrn.Number }
 
 func (e holdsError) Error() string { return "fixture error" }
 
-// stringError is an error with a String method too. fmt asks an error for
-// its message first, and does not ask its String method.
+// stringError is an error with a String method too. For plain %v and %s,
+// fmt asks an error for its message before it asks its String method.
 type stringError struct{ number rrn.Number }
 
 func (e stringError) Error() string { return "fixture error" }
 
 func (e stringError) String() string { return "string method" }
+
+// formatAndString is no error, and has a Format method and a String method
+// with different texts.
+type formatAndString struct{ number rrn.Number }
+
+func (v formatAndString) String() string { return "string method" }
+
+func (v formatAndString) Format(f fmt.State, _ rune) { _, _ = io.WriteString(f, "format method") }
 
 // formatsError is an error with a Format method of its own.
 type formatsError struct{ number rrn.Number }
@@ -441,6 +449,26 @@ func TestAnErrorHoldingANumberPrintsItsMessage(t *testing.T) {
 	if got := fmt.Sprintf("%#v", goStringError{number: n}); got != "go-method" {
 		t.Errorf("%%#v of an error with a GoString method gave %q, want its GoString text", got)
 	}
+}
+
+// TestFmtCallsFormatThenErrorThenString pins the order of the methods for
+// plain %v and %s: a Format method first, then the Error method of an error,
+// then a String method. Another verb asks none of the methods of an error
+// that has no Format method, and prints its fields as reflection sees them.
+func TestFmtCallsFormatThenErrorThenString(t *testing.T) {
+	n := aNumber(t)
+	for _, verb := range []string{"%v", "%s"} {
+		if got := fmt.Sprintf(verb, formatAndString{number: n}); got != "format method" {
+			t.Errorf("with %q, a value with a Format method and a String method did not give the Format method's text", verb)
+		}
+		if got := fmt.Sprintf(verb, stringError{number: n}); got != "fixture error" {
+			t.Errorf("with %q, an error with an Error method and a String method did not give the error's message", verb)
+		}
+		if got := fmt.Sprintf(verb, onlyString{number: n}); got != "number:xx.xx.xx-xxx.xx" {
+			t.Errorf("with %q, a value with a String method alone did not give its String method's text", verb)
+		}
+	}
+	assertRawBytes(t, fmt.Sprintf("%d", stringError{number: n}), n)
 }
 
 // TestFmtPrintsRawBytesWhereItCannotReachTheNumber pins how fmt treats a
