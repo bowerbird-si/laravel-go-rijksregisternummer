@@ -549,14 +549,24 @@ func TestSQL(t *testing.T) {
 	if err := got.Scan(nil); err != nil || !got.IsZero() {
 		t.Errorf("Scan(nil) = %s, %v, want the zero value", got.Digits(), err)
 	}
-	// An empty column never turns into NULL by a read and a write.
-	for _, src := range []any{"", []byte{}, []byte(nil), "   ", wrongCheck(d), 123456789, true} {
+	// An empty column never turns into NULL by a read and a write: it is
+	// rrn.ErrInvalidLength, as it is through Parse.
+	for _, src := range []any{"", []byte{}, []byte(nil)} {
 		keep := n
-		if err := keep.Scan(src); err == nil {
-			t.Errorf("Scan(%#v) succeeded", src)
+		if err := keep.Scan(src); !errors.Is(err, rrn.ErrInvalidLength) {
+			t.Errorf("Scan of an empty %T is not rrn.ErrInvalidLength", src)
 		}
 		if keep != n {
-			t.Errorf("Scan(%#v) changed the number", src)
+			t.Errorf("Scan of an empty %T changed the number", src)
+		}
+	}
+	for _, src := range []any{"   ", wrongCheck(d), 123456789, true} {
+		keep := n
+		if err := keep.Scan(src); err == nil {
+			t.Errorf("Scan of a %T succeeded", src)
+		}
+		if keep != n {
+			t.Errorf("Scan of a %T changed the number", src)
 		}
 	}
 }
@@ -566,15 +576,21 @@ func TestMustParse(t *testing.T) {
 	if got := rrn.MustParse(n.HumanFormat()); got != n {
 		t.Errorf("MustParse gave %s", got.Digits())
 	}
-	bad := wrongCheck(n.Digits())
-	defer func() {
-		r := recover()
-		message, ok := r.(string)
-		if !ok || strings.Contains(message, bad) {
-			t.Errorf("panic value = %v: it must name the error and not the number", r)
-		}
-	}()
-	rrn.MustParse(bad)
+	// The panic value is a string: a fixed prefix and the message of the
+	// error Parse gives, and so nothing of the input.
+	for _, bad := range []string{wrongCheck(n.Digits()), "", "not a number"} {
+		_, want := rrn.Parse(bad)
+		func() {
+			defer func() {
+				r := recover()
+				message, ok := r.(string)
+				if !ok || message != "rrn.MustParse: "+want.Error() {
+					t.Error("the panic value is not the fixed prefix and the error's message")
+				}
+			}()
+			rrn.MustParse(bad)
+		}()
+	}
 }
 
 func TestParsingAllocatesNothing(t *testing.T) {
