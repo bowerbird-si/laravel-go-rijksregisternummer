@@ -3,7 +3,7 @@
 This page installs the module, then shows how to parse, check, create, format and store a national register number with the rrn package.
 
 ```sh
-go get github.com/bowerbird-si/laravel-go-rijksregisternummer@main
+go get github.com/bowerbird-si/laravel-go-rijksregisternummer
 ```
 
 The module needs Go 1.27 or later. The `rrn` package imports the standard library only and has no

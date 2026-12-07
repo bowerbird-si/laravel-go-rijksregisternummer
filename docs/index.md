@@ -12,10 +12,10 @@ A register number is personal data. `fmt` and `log/slog` give `xx.xx.xx-xxx.xx` 
 can reach, no error message contains one, and the validation rules' default messages name the
 field only. Every number in this guide is made up and cannot be anybody's today.
 
-The package is a pre-release. Install it from the main branch:
+Install the module:
 
 ```sh
-go get github.com/bowerbird-si/laravel-go-rijksregisternummer@main
+go get github.com/bowerbird-si/laravel-go-rijksregisternummer
 ```
 
 | If you want to… | Read |

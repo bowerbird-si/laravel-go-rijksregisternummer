@@ -1,17 +1,17 @@
 # laravel-go-rijksregisternummer
 
 <!-- kit:badges -->
-[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-go-rijksregisternummer/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-go-rijksregisternummer/actions/workflows/ci.yml) [![status: pre-release](https://img.shields.io/badge/status-pre--release-orange?style=flat)](#status-and-licence) [![docs](https://img.shields.io/badge/docs-guide-blue?style=flat&logo=readthedocs)](https://github.com/bowerbird-si/laravel-go-rijksregisternummer/blob/main/docs/index.md) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%20185%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![Go 1.27](https://img.shields.io/badge/Go-1.27-blue?style=flat&logo=go)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-go-rijksregisternummer/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-go-rijksregisternummer/actions/workflows/ci.yml) [![status: alpha](https://img.shields.io/badge/status-alpha-orange?style=flat)](#status-and-licence) [![Go reference](https://img.shields.io/badge/pkg.go.dev-reference-blue?style=flat&logo=go)](https://pkg.go.dev/github.com/bowerbird-si/laravel-go-rijksregisternummer) [![docs](https://img.shields.io/badge/docs-guide-blue?style=flat&logo=readthedocs)](https://oss.bowerbird.si/go-rijksregisternummer/) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%20185%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![Go 1.27](https://img.shields.io/badge/Go-1.27-blue?style=flat&logo=go)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
 <!-- /kit:badges -->
 
 Go port of [`setbased/rijksregisternummer`](https://github.com/SetBased/php-rijksregisternummer): validate, format, parse and create Belgian national register numbers (rijksregisternummers, bisnummers and self-assigned numbers) for Go and Laravel for Go. Community package, not affiliated with Laravel. A number such as `93.09.17-003.77` has 11 digits: the birth date, a sequence number and two check digits. The `rrn` package parses, checks, formats and creates numbers with the standard library only; `rrnrule` adds validation rules for Laravel for Go. The tests compare the output with fixtures that the PHP package generates.
 
-**Status:** pre-release. Install from the main branch.
+**Status:** alpha. v0.1.0 is the first release; the API may still change before 1.0.
 
 ## Quick start
 
 ```sh
-go get github.com/bowerbird-si/laravel-go-rijksregisternummer@main
+go get github.com/bowerbird-si/laravel-go-rijksregisternummer
 ```
 
 ```go
@@ -126,7 +126,7 @@ reasons are in
 ## Installation and configuration
 
 ```sh
-go get github.com/bowerbird-si/laravel-go-rijksregisternummer@main
+go get github.com/bowerbird-si/laravel-go-rijksregisternummer
 ```
 
 There is nothing to configure. Import `github.com/bowerbird-si/laravel-go-rijksregisternummer` for the
@@ -169,8 +169,7 @@ licence notice is in [NOTICE](NOTICE).
 
 ## Status and licence
 
-Pre-release: install it from the main branch with
-`go get github.com/bowerbird-si/laravel-go-rijksregisternummer@main`. Maintenance status is active. MIT
-licence, see [LICENSE](LICENSE).
+Alpha. Install it with `go get github.com/bowerbird-si/laravel-go-rijksregisternummer`. Maintenance status is
+active. MIT licence, see [LICENSE](LICENSE).
 
 Community package, not affiliated with Laravel.
