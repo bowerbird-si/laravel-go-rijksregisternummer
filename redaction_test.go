@@ -431,8 +431,8 @@ func TestAnErrorHoldingANumberPrintsItsMessage(t *testing.T) {
 func TestFmtPrintsRawBytesWhereItCannotReachTheNumber(t *testing.T) {
 	n := aNumber(t)
 
-	// 1. A verb fmt keeps for itself. The two verbs are built at run time: go
-	// vet refuses them in a format string.
+	// 1. A verb fmt keeps for itself. The two verbs are written in two parts,
+	// because go vet refuses %w in a call of fmt.Sprintf.
 	p, w := "%"+"p", "%"+"w"
 	for _, s := range shapes(n) {
 		// %p prints an address for a pointer, a slice or a map, and a
@@ -503,7 +503,8 @@ func TestFmtPrintsRawBytesWhereItCannotReachTheNumber(t *testing.T) {
 		}
 		assertNoLeak(t, got, n)
 	}
-	// The verbs are built at run time: go vet refuses them in a format string.
+	// The verbs are written in two parts: go vet refuses them for this operand
+	// in a format string.
 	for _, verb := range []string{"%" + "t", "%" + "c"} {
 		assertRawBytes(t, fmt.Sprintf(verb, viaString), n)
 	}
