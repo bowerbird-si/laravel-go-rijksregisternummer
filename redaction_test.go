@@ -3,6 +3,7 @@ package rrn_test
 import (
 	"bytes"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -15,18 +16,24 @@ import (
 
 // What fmt and slog promise for a Number, and where they stop. A Number
 // redacts itself wherever fmt reaches it: as a value, through a pointer, and
-// in an exported field, at any depth, with every verb fmt hands to the type.
-// fmt prints its raw bytes where it does not reach it:
+// in an exported field at any depth, as long as no unexported field that is
+// not an embedded struct is on the way, with every verb fmt hands to the
+// type. fmt prints its raw bytes where it does not reach it:
 //
-//   - with a verb it keeps for itself. %w shows the bytes of every value that
-//     holds the Number by value, a pointer included. %p shows the bytes of a
-//     struct or an array that holds it, and only the address of a pointer, a
-//     slice or a map.
+//   - with a verb it keeps for itself. %T gives the type's name only. %p shows
+//     the bytes of a Number, of a struct and of an array that holds it, and
+//     only the address of a pointer, a slice or a map. Outside fmt.Errorf,
+//     and in it for a value that is not an error, %w shows the bytes of every
+//     value that holds the Number by value, a pointer to a Number included.
 //   - in a bad-verb diagnostic, %!verb(type=value), which prints value as
-//     reflection sees it. That is how a pointer inside a struct, a slice or a
-//     map answers a verb for basic types, such as %s. So a pointer to a struct
+//     reflection sees it, with no method asked. That is how a pointer inside a
+//     struct, a slice or a map answers a verb for basic types, such as %s,
+//     when it points to another value than a Number: a pointer to a struct
 //     with a Number field answers %s with the bytes.
-//   - in an unexported field of a struct that has no Format method of its own.
+//   - in an unexported field of a struct that has no method of its own: every
+//     verb but %T shows the bytes, %v without a diagnostic, %s as the digits.
+//   - behind an unexported field that is not an embedded struct: fmt gets no
+//     method there, so an exported Number in it prints as bytes with %v.
 //
 // The tests below pin each side of that line. The limits are documented in
 // docs/security.md: when one changes, look at its wording again.
@@ -244,10 +251,19 @@ type holdsError struct{ number rrn.Number }
 
 func (e holdsError) Error() string { return "fixture error" }
 
-// An error is asked for its message with %v, %s, %x, %q, and with %w in
-// fmt.Errorf, not for its fields. The other verbs print it as reflection sees
-// its fields, and so does %w in fmt.Sprintf: here the Number is in an
-// unexported field, so they show the bytes.
+// formatsError is an error with a Format method of its own.
+type formatsError struct{ number rrn.Number }
+
+func (e formatsError) Error() string { return "fixture error" }
+
+// Format is what fmt calls first for an operand, in fmt.Errorf with %w too.
+func (e formatsError) Format(f fmt.State, _ rune) { _, _ = io.WriteString(f, "formatted") }
+
+// An error without a Format method is asked for its message with %v, %s, %x,
+// %q, and with %w in fmt.Errorf, not for its fields. The other verbs print it
+// as reflection sees its fields, and so does %w in fmt.Sprintf: here the
+// Number is in an unexported field, so they show the bytes. An error with a
+// Format method gives that with %w in fmt.Errorf.
 func TestAnErrorHoldingANumberPrintsItsMessage(t *testing.T) {
 	n := aNumber(t)
 	e := holdsError{number: n}
@@ -261,6 +277,9 @@ func TestAnErrorHoldingANumberPrintsItsMessage(t *testing.T) {
 	}
 	for _, verb := range []string{"%#v", "%d", "%" + "p", "%" + "w"} {
 		assertRawBytes(t, fmt.Sprintf(verb, e), n)
+	}
+	if got, want := fmt.Errorf("saved: %w", formatsError{number: n}).Error(), "saved: formatted"; got != want {
+		t.Errorf("fmt.Errorf with the wrapping verb of an error with a Format method gave %q, want %q", got, want)
 	}
 }
 
@@ -306,11 +325,12 @@ func TestFmtPrintsRawBytesWhereItCannotReachTheNumber(t *testing.T) {
 	}
 
 	// 3. An unexported field of a struct that has no Format method: every
-	// verb, in one shape or another.
+	// verb, in one shape or another, %p and %w included. %T gives the type.
 	type hidden struct{ number rrn.Number }
-	for _, verb := range handedVerbs {
+	for _, verb := range append(append([]string{}, handedVerbs...), p, w) {
 		assertRawBytes(t, fmt.Sprintf(verb, hidden{number: n}), n)
 	}
+	assertNoLeak(t, fmt.Sprintf("%T", hidden{number: n}), n)
 	// A String method alone covers the string verbs. Every other verb goes
 	// around it.
 	for _, verb := range stringVerbs {
@@ -324,6 +344,20 @@ func TestFmtPrintsRawBytesWhereItCannotReachTheNumber(t *testing.T) {
 	// string. Pass it when the format string is not under your control.
 	for _, verb := range append(append([]string{}, handedVerbs...), p, w) {
 		assertNoLeak(t, fmt.Sprintf(verb, n.String()), n)
+	}
+}
+
+// TestFmtDoesNotReachANumberBehindAnUnexportedField pins where the way to an
+// exported field stops fmt: at an unexported field that is not an embedded
+// struct. It asks no method from there on, and prints the bytes with every
+// verb it hands to the type. An unexported embedded struct is not such a
+// field: fmt reaches the exported field through it.
+func TestFmtDoesNotReachANumberBehindAnUnexportedField(t *testing.T) {
+	n := aNumber(t)
+	e := exported{Number: n, Detail: "x"}
+	for _, verb := range handedVerbs {
+		assertRawBytes(t, fmt.Sprintf(verb, struct{ in exported }{in: e}), n)
+		assertNoLeak(t, fmt.Sprintf(verb, struct{ exported }{e}), n)
 	}
 }
 
@@ -346,31 +380,89 @@ func TestSlogNeverLogsANumber(t *testing.T) {
 	}
 }
 
-// TestSlogJsonHandlerMarshalsAnEnclosingValue is the other documented limit.
-// The JSON handler marshals a slice or a struct, and MarshalText writes the
-// number. Log such a value by its fields, or give it a LogValue method.
+// textMarshaling has a Number in an exported field and marshals to a text of
+// its own.
+type textMarshaling struct{ Number rrn.Number }
+
+func (m textMarshaling) MarshalText() ([]byte, error) { return []byte("text-method"), nil }
+
+// logged runs one record with v as the value of the attribute "v", through
+// each built-in handler, and gives the text line and the JSON line's
+// attributes by name.
+func logged(t *testing.T, v any) (string, map[string]json.RawMessage) {
+	t.Helper()
+	var textOut, jsonOut bytes.Buffer
+	slog.New(slog.NewTextHandler(&textOut, nil)).Info("saved a person", "v", v)
+	slog.New(slog.NewJSONHandler(&jsonOut, nil)).Info("saved a person", "v", v)
+	var line map[string]json.RawMessage
+	if err := json.Unmarshal(jsonOut.Bytes(), &line); err != nil {
+		t.Fatal("the JSON handler's line is not a JSON object")
+	}
+	return textOut.String(), line
+}
+
+// attributes gives every attribute value of a JSON log line, as text.
+func attributes(line map[string]json.RawMessage) string {
+	values := make([]string, 0, len(line))
+	for _, v := range line {
+		values = append(values, string(v))
+	}
+	return strings.Join(values, " ")
+}
+
+// TestSlogJsonHandlerMarshalsAnEnclosingValue is a documented limit. The JSON
+// handler marshals a slice or a struct, and MarshalText writes the number.
+// Log such a value by its fields, or give it a LogValue method. Each shape is
+// logged in a record of its own, and its own attribute is read back.
 func TestSlogJsonHandlerMarshalsAnEnclosingValue(t *testing.T) {
 	n := aNumber(t)
-	var out bytes.Buffer
-	slog.New(slog.NewJSONHandler(&out, nil)).
-		Info("saved a person", "many", []rrn.Number{n}, "e", exported{Number: n}, "ep", &exported{Number: n})
-	if !strings.Contains(out.String(), n.HumanFormat()) {
-		t.Error("the JSON handler no longer marshals an enclosing value: the guide's limit is out of date")
+	for name, v := range map[string]any{
+		"a slice of Numbers":              []rrn.Number{n},
+		"a struct with an exported field": exported{Number: n},
+		"a pointer to such a struct":      &exported{Number: n},
+	} {
+		text, line := logged(t, v)
+		if !strings.Contains(string(line["v"]), n.HumanFormat()) {
+			t.Errorf("for %s: the JSON handler no longer writes the number: the guide's limit is out of date", name)
+		}
+		assertNoLeak(t, text, n)
 	}
 }
 
 // TestSlogHandlersOfAValueWithAnUnexportedNumber is the third documented
-// limit. The text handler formats a value as fmt does, so it prints the bytes
-// of a Number in an unexported field. The JSON handler marshals the value, and
-// leaves an unexported field out.
+// limit. The text handler formats an ordinary struct as fmt does, and prints
+// the bytes of a Number in an unexported field. The JSON handler marshals the
+// value, leaves the field out, and keeps the attribute. Each shape is logged
+// in a record of its own.
 func TestSlogHandlersOfAValueWithAnUnexportedNumber(t *testing.T) {
 	n := aNumber(t)
 	type hidden struct{ number rrn.Number }
-	var text, json bytes.Buffer
-	slog.New(slog.NewTextHandler(&text, nil)).
-		Info("saved a person", "h", hidden{number: n}, "hp", &hidden{number: n})
-	slog.New(slog.NewJSONHandler(&json, nil)).
-		Info("saved a person", "h", hidden{number: n})
-	assertRawBytes(t, text.String(), n)
-	assertNoLeak(t, json.String(), n)
+	for name, v := range map[string]any{
+		"a struct with an unexported field": hidden{number: n},
+		"a pointer to it":                   &hidden{number: n},
+	} {
+		text, line := logged(t, v)
+		assertRawBytes(t, text, n)
+		if got := string(line["v"]); got != "{}" {
+			t.Errorf("for %s: the JSON handler writes %s for the value, and not an empty object", name, got)
+		}
+	}
+}
+
+// TestSlogHandlersWriteWhatAMethodOfTheValueSays pins the two other cases the
+// guide names: the text handler writes the text of a TextMarshaler before it
+// formats the value, and the JSON handler writes an error's message. Neither
+// shows the Number.
+func TestSlogHandlersWriteWhatAMethodOfTheValueSays(t *testing.T) {
+	n := aNumber(t)
+	text, line := logged(t, textMarshaling{Number: n})
+	if !strings.Contains(text, "v=text-method") || string(line["v"]) != `"text-method"` {
+		t.Error("the handlers no longer write a TextMarshaler's text: the guide's description is out of date")
+	}
+	assertNoLeak(t, text+" "+attributes(line), n)
+	text, line = logged(t, holdsError{number: n})
+	if !strings.Contains(text, `v="fixture error"`) || string(line["v"]) != `"fixture error"` {
+		t.Error("the handlers no longer write an error's message: the guide's description is out of date")
+	}
+	assertNoLeak(t, text+" "+attributes(line), n)
 }
