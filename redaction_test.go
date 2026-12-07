@@ -388,6 +388,14 @@ type holdsError struct{ number rrn.Number }
 
 func (e holdsError) Error() string { return "fixture error" }
 
+// stringError is an error with a String method too. fmt asks an error for
+// its message first, and does not ask its String method.
+type stringError struct{ number rrn.Number }
+
+func (e stringError) Error() string { return "fixture error" }
+
+func (e stringError) String() string { return "string method" }
+
 // formatsError is an error with a Format method of its own.
 type formatsError struct{ number rrn.Number }
 
@@ -417,6 +425,16 @@ func TestAnErrorHoldingANumberPrintsItsMessage(t *testing.T) {
 	}
 	if got, want := fmt.Errorf("saved: %w", formatsError{number: n}).Error(), "saved: formatted"; got != want {
 		t.Errorf("fmt.Errorf with the wrapping verb of an error with a Format method gave %q, want %q", got, want)
+	}
+	// An error with a String method too: fmt asks its Error method, for
+	// %v and %s and for %w in fmt.Errorf. Its String method is not asked.
+	for _, verb := range []string{"%v", "%s"} {
+		if got, want := fmt.Sprintf(verb, stringError{number: n}), "fixture error"; got != want {
+			t.Errorf("fmt.Sprintf(%q) of an error with a String method gave something else than its message", verb)
+		}
+	}
+	if got, want := fmt.Errorf("saved: %w", stringError{number: n}).Error(), "saved: fixture error"; got != want {
+		t.Error("fmt.Errorf with the wrapping verb of an error with a String method gave something else than its message")
 	}
 	// %#v asks a GoString method before it prints the error as reflection
 	// sees it.
@@ -454,6 +472,9 @@ func TestFmtPrintsRawBytesWhereItCannotReachTheNumber(t *testing.T) {
 	// In fmt.Errorf, %w is for an error.
 	assertRawBytes(t, fmt.Errorf("saved "+w, n).Error(), n)
 	assertRawBytes(t, fmt.Errorf("saved "+p, n).Error(), n)
+	// A struct with a Format method and a String method, and no error: %w in
+	// fmt.Sprintf asks neither, and prints the bytes.
+	assertRawBytes(t, fmt.Sprintf(w, redacting{number: n}), n)
 
 	// 2. A bad-verb diagnostic for a pointer inside a struct, a slice or a
 	// map: fmt prints the value it points to as reflection sees it.
