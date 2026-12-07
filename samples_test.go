@@ -61,6 +61,9 @@ func pick(t testing.TB, key string) inventoryNumber {
 	if !ok {
 		t.Fatalf("the inventory has no number %q: it changed, so pick another", key)
 	}
+	if !elevenASCII(n.Value) {
+		t.Fatal("the inventory lists a value that is not 11 ASCII digits")
+	}
 	return n
 }
 
@@ -95,7 +98,7 @@ func spaced(digits string) string {
 func wrongCheck(d string) string {
 	base := atoi(d[:9])
 	for check := range 98 {
-		if check != 97-base%97 && check != 97-(base+2_000_000_000)%97 {
+		if !laterFormula(base, check) && check != 97-base%97 {
 			return d[:9] + two(check)
 		}
 	}

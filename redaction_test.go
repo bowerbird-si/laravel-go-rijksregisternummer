@@ -239,6 +239,30 @@ func TestFmtNeverPrintsANumber(t *testing.T) {
 	}
 }
 
+// holdsError is an error that holds a Number and says nothing of it.
+type holdsError struct{ number rrn.Number }
+
+func (e holdsError) Error() string { return "fixture error" }
+
+// An error is asked for its message with %v, %s, %x, %q and %w, not for its
+// fields. The other verbs print its fields as reflection sees them: here the
+// Number is in an unexported field, so they show the bytes.
+func TestAnErrorHoldingANumberPrintsItsMessage(t *testing.T) {
+	n := aNumber(t)
+	e := holdsError{number: n}
+	for _, verb := range []string{"%v", "%s", "%+v", "%x", "%X", "%q"} {
+		if got, want := fmt.Sprintf(verb, e), fmt.Sprintf(verb, "fixture error"); got != want {
+			t.Errorf("fmt.Sprintf(%q) of the error gave something else than its message", verb)
+		}
+	}
+	if got := fmt.Errorf("saved: %w", e).Error(); got != "saved: fixture error" {
+		t.Error("fmt.Errorf with %w of the error gave something else than its message")
+	}
+	for _, verb := range []string{"%#v", "%d", "%" + "p"} {
+		assertRawBytes(t, fmt.Sprintf(verb, e), n)
+	}
+}
+
 // TestFmtPrintsRawBytesWhereItCannotReachTheNumber pins the documented limits
 // of the redaction. If fmt changes, this fails and the guide's wording is
 // looked at again.

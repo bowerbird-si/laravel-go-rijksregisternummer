@@ -26,13 +26,17 @@ func atoi(d string) int {
 
 func two(n int) string { return string([]byte{'0' + byte(n/10%10), '0' + byte(n%10)}) }
 
-// bornLater reports whether the check digits use the formula for a person born
-// in 2000 or later: 97 minus the remainder of the first nine digits plus
-// 2,000,000,000, modulo 97.
+// laterFormula reports whether check is what the formula for a person born in
+// 2000 or later gives for the first nine digits: 97 minus the remainder of
+// the first nine digits plus 2,000,000,000, modulo 97. The sum is worked out
+// in uint32, as the package does: in a native int it overflows where int is
+// 32 bits wide, and the oracle then disagrees with the fixtures.
+func laterFormula(base, check int) bool {
+	return uint32(check) == 97-(uint32(base)+2_000_000_000)%97
+}
+
 func bornLater(d string) bool {
-	base := uint32(atoi(d[0:9]))
-	check := uint32(atoi(d[9:11]))
-	return check == 97-(base+2_000_000_000)%97
+	return laterFormula(atoi(d[0:9]), atoi(d[9:11]))
 }
 
 func century(yy int, later bool) int {
@@ -79,7 +83,7 @@ func formatError(d string) error {
 	}
 	yy, mm, dd := atoi(d[0:2]), atoi(d[2:4]), atoi(d[4:6])
 	sequence, check, base := atoi(d[6:9]), atoi(d[9:11]), atoi(d[0:9])
-	later := check == 97-(base+2_000_000_000)%97
+	later := laterFormula(base, check)
 	if !later && check != 97-base%97 {
 		return rrn.ErrInvalidChecksum
 	}
@@ -229,12 +233,16 @@ func phpCreate(birthday string, sequence, kind int) string {
 		}
 		return phpInt(birthday[from:to])
 	}
-	offset, _ := kindOffset(kind)
+	offset, known := kindOffset(kind)
+	if !known {
+		return ""
+	}
 	year, month, day := piece(0, 4), piece(5, 7)+offset, piece(8, 10)
-	number := (year%100)*10_000 + month*100 + day
+	// In int64, as PHP's integers are: the sum exceeds a 32-bit int.
+	number := int64(year%100)*10_000 + int64(month)*100 + int64(day)
 	if year >= 2000 {
 		number += 2_000_000
 	}
-	number = number*1_000 + sequence
-	return padded(piece(2, 4), 2) + padded(month, 2) + padded(day, 2) + padded(sequence, 3) + padded(97-number%97, 2)
+	number = number*1_000 + int64(sequence)
+	return padded(piece(2, 4), 2) + padded(month, 2) + padded(day, 2) + padded(sequence, 3) + padded(int(97-number%97), 2)
 }

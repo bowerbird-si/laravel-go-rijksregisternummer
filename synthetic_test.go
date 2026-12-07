@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go/scanner"
+	"go/token"
 	"io/fs"
 	"maps"
 	"os"
@@ -39,7 +41,7 @@ import (
 //     testdata/conformance/synthetic.json: a number PHP's create made of
 //     made-up inputs, or a value derived from one.
 //   - no file builds a birthday from a date before 2090, or from an unknown
-//     year, outside the exceptions below, each with its reason.
+//     year, outside the lines that say they make no number.
 //
 // A top sequence number such as 997 is not a guarantee: the register documents
 // days on which it ran out of sequence numbers, and its list changes.
@@ -48,36 +50,46 @@ import (
 // own parser, so a bug in it cannot hide a number:
 //
 //  1. The inventory obeys the rule. Each number is the one PHP's create makes
-//     of its inputs. Each derived value is the one its named rule makes of its
-//     number, or of the input of one named case.
+//     of its inputs, with a kind the format knows. Each derived value is the
+//     one its named rule makes of its number, or, for the one rule that says
+//     so, of the input of the one case it names.
 //  2. Every number-shaped value in every tracked file, in every file name and
-//     in the text of every symbolic link is in the inventory. A value inside
-//     a longer run of digits passes also when the register never assigns it.
+//     in the text of every symbolic link is in the inventory. One exception:
+//     inside a longer run of digits, a value the register never assigns needs
+//     no entry.
 //  3. No tracked file builds a birthday the port makes a number of, from a
-//     date before 2090 or from an unknown year. A line that holds such a call
-//     and makes no number says so at its end, in a comment that starts with
-//     "// privacy-scan: makes no number", gives the number of calls it
-//     excuses and the reason. A marker that excuses another number of calls
-//     than its line holds fails the scan. In a test file every call counts.
-//     In any other file, a guide or the README, a Go call counts when all its
-//     arguments are literals, and PHP's create counts with a date literal:
-//     what it flags there is the number PHP would make.
+//     date before 2090 or from an unknown year. A line of Go code that holds
+//     such a call and makes no number ends with a line comment that starts
+//     with "// privacy-scan: makes no number", gives the number of calls it
+//     excuses and the reason. The marker counts only as a comment of the Go
+//     code, not as text in a string, and its count must be the number of calls
+//     on its line. In a file that is not Go it has no authority. In a test
+//     file every call counts. In any other file, a guide or the README, a Go
+//     call counts when all its arguments are literals, and PHP's create counts
+//     with a date literal: what it flags there is judged from the inputs, as
+//     PHP would read them, without a number being worked out.
 //
 // A number-shaped value is 11 digits in a row; the yy.mm.dd-nnn.cc form, with
-// any characters between the groups; a valid number that starts inside a
-// longer run of digits; or, inside a longer run, any 11 digits whose check
-// digits are what the format computes. The digits may be a decimal digit of
-// any script, behind the escapes of Go and JSON source (\uXXXX, \UXXXXXXXX,
-// \xXX and octal), or percent-encoded. A commit id or a checksum, 40 or 64
-// hexadecimal characters with a letter in them, is left alone, and so is the
-// timestamp of a pseudo-version in go.mod and go.sum, which Go writes.
+// a dot, a dash, a space, a slash, a colon, a bar, an underscore, a comma or a
+// character of another script after the second, the fourth, the sixth and the
+// ninth digit; a valid number anywhere; or, inside a longer run, any 11 digits
+// whose check digits are what the format computes. The digits may be a decimal
+// digit of any script, behind the escapes of Go and JSON source (\uXXXX,
+// \UXXXXXXXX, \xXX and octal), or percent-encoded: the other bytes of a
+// digit's encoding do not separate it from its neighbours. Two things are left
+// alone: a token of 40 or 64 hexadecimal characters with a letter in it, a
+// commit id or a checksum; and, in go.mod and go.sum, the fourteen digits of
+// the time in a Go pseudo-version, vX.Y.Z-yyyymmddhhmmss-abcdefabcdef, which
+// Go writes. Everything else in those two files is read.
 //
 // The scan is a backstop, not a proof. It does not find a number that is split
 // across lines, built at run time from parts, written in hexadecimal, or
 // encoded in a way it does not decode; and it reads calls with expressions,
-// not with Go's syntax. What it reports is a place and a category, and neither
-// can carry text out of a file: not a path that holds a number, a key of the
-// inventory, a call, or an error's message.
+// not with Go's syntax. What it reports is a place and a category: the file by
+// its number in git's list and by its path with every digit replaced, the line
+// and the byte, and fixed words. Neither can carry text out of a file: not a
+// number, a path that holds one, a key of the inventory, a call, a count read
+// from the file, or an error's message.
 
 // firstSafeYear and lastSafeYear are the birth years of a valid made-up
 // number. Nobody is born in them yet. Review before the first one.
@@ -88,13 +100,12 @@ const (
 	createCasesFile = "testdata/conformance/create.json"
 )
 
-// A line of a tracked file that holds a call the third rule forbids, and makes
-// no number anybody could hold, says so at its end: a comment that starts with
-// "// privacy-scan: makes no number", then gives the number of calls it
-// excuses and the reason. The count keeps a call added later to the same
-// line from being excused with the first. The marker is put together here, so
-// that this file does not carry a whole one on a line of its own. A marker
-// that excuses another number of calls than its line holds fails the scan.
+// A line of Go code that holds a call the third rule forbids, and makes no
+// number anybody could hold, says so at its end: a line comment that starts
+// with "// privacy-scan: makes no number", then gives the number of calls it
+// excuses and the reason. The count keeps a call added later to the same line
+// from being excused with the first. The marker is put together here, so that
+// this file does not carry a whole one on a line of its own.
 const (
 	markerHead = "// privacy-"
 	markerTail = "scan: makes no number, "
@@ -102,8 +113,8 @@ const (
 
 var noNumberMarker = regexp.MustCompile(regexp.QuoteMeta(markerHead+markerTail) + `([0-9]+) calls?: \S.*`)
 
-// A finding is what the scan reports. Its place and its category are made of
-// ordinals, offsets and fixed words, so neither can carry text out of a file.
+// A finding is what the scan reports: a place and a category, made as the
+// header of this file says.
 type finding struct {
 	place    string
 	category string
@@ -153,23 +164,19 @@ func scanRepository(t *testing.T, root string, firstSafe int) []finding {
 
 	seen := 0
 	for i, path := range trackedFiles(t, root) {
-		// A file is named by its path, unless its name holds a number-shaped
-		// value the inventory does not list: the name may be the number.
-		ordinal := fmt.Sprintf("tracked file %d of the alphabetical list", i+1)
-		place := path
-		if inName := unlisted(path, registered, firstSafe); len(inName) > 0 {
-			place = ordinal
-			for offset, category := range inName {
-				add(fmt.Sprintf("%s (name, byte %d)", place, offset), category)
-			}
+		// A file is named by its number in the list and by its path with
+		// every digit replaced: the name can be a number.
+		file := fmt.Sprintf("tracked file %d (%s)", i+1, masked(path))
+		for offset, category := range unlisted(path, registered, firstSafe) {
+			add(fmt.Sprintf("%s (name, byte %d)", file, offset), category)
 		}
-		text, kind := readTracked(t, filepath.Join(root, path), place)
+		text, kind := readTracked(t, filepath.Join(root, path), file)
 		switch kind {
 		case trackedMissing:
-			add(place, "is tracked and is missing on disk")
+			add(file, "is tracked and is missing on disk")
 			continue
 		case trackedOther:
-			add(place, "is neither a regular file nor a symbolic link, so the scan cannot read it")
+			add(file, "is neither a regular file nor a symbolic link, so the scan cannot read it")
 			continue
 		}
 		if name := filepath.Base(path); name == "go.sum" || name == "go.mod" {
@@ -178,30 +185,11 @@ func scanRepository(t *testing.T, root string, firstSafe int) []finding {
 		seen += len(numberShapes(text))
 		for offset, category := range unlisted(text, registered, firstSafe) {
 			line, column := lineColumn(text, offset)
-			add(fmt.Sprintf("%s:%d:%d", place, line, column), category)
+			add(fmt.Sprintf("%s:%d:%d", file, line, column), category)
 		}
-		// Each marker gives the number of calls it excuses on its line, and
-		// the line must hold that many.
-		type markerUse struct{ excuses, used int }
-		markers := map[int]markerUse{}
-		for _, m := range noNumberMarker.FindAllStringSubmatchIndex(text, -1) {
-			markers[m[0]] = markerUse{excuses: atoi(text[m[2]:m[3]])}
-		}
-		for offset, problem := range birthdayProblems(text, strings.HasSuffix(path, "_test.go"), firstSafe) {
-			if marker := markerOnTheLine(text, offset); marker >= 0 {
-				use := markers[marker]
-				use.used++
-				markers[marker] = use
-				continue
-			}
+		for offset, category := range callFindings(text, path, firstSafe) {
 			line, column := lineColumn(text, offset)
-			add(fmt.Sprintf("%s:%d:%d", place, line, column), problem.category)
-		}
-		for marker, use := range markers {
-			if use.used != use.excuses {
-				line, column := lineColumn(text, marker)
-				add(fmt.Sprintf("%s:%d:%d", place, line, column), fmt.Sprintf("bears a marker that excuses %d calls, and its line holds %d", use.excuses, use.used))
-			}
+			add(fmt.Sprintf("%s:%d:%d", file, line, column), category)
 		}
 	}
 	// The scan must see the numbers the repository uses, or it scans nothing.
@@ -322,6 +310,19 @@ func createInputs(t *testing.T, root string) map[string]createInput {
 	return inputs
 }
 
+// elevenASCII reports whether s is exactly 11 ASCII digits.
+func elevenASCII(s string) bool {
+	if len(s) != 11 {
+		return false
+	}
+	for i := range len(s) {
+		if !isDigit(s[i]) {
+			return false
+		}
+	}
+	return true
+}
+
 // scanInventory runs the first check, and returns every number-shaped value
 // the inventory lists.
 func scanInventory(t *testing.T, root string, firstSafe int, add func(place, category string)) map[string]bool {
@@ -340,6 +341,13 @@ func scanInventory(t *testing.T, root string, firstSafe int, add func(place, cat
 		row := fmt.Sprintf("inventory row %d", i+1)
 		if phpCreate(n.Birthday, n.Sequence, n.Type) != n.Value {
 			add(row, "is not the number PHP's create makes of its inputs")
+		}
+		if _, known := kindOffset(n.Type); !known {
+			add(row, "has a type that is no kind of number")
+		}
+		if !elevenASCII(n.Value) {
+			add(row, "is not 11 digits")
+			continue
 		}
 		if (n.IsValid == "valid") != (formatError(n.Value) == nil) {
 			add(row, "has an isValid category that disagrees with its number")
@@ -377,24 +385,28 @@ func scanInventory(t *testing.T, root string, firstSafe int, add func(place, cat
 			}
 		}
 		rule, known := derivations[name]
-		if !known {
+		switch {
+		case !known:
 			add(row, "has no rule here: add it next to the one in the fixtures' generator")
-			continue
-		}
-		if rule.how != d.How {
+		case rule.how != d.How:
 			add(row, "is described otherwise in the inventory than by its rule here")
 		}
-		if id, ofCase := strings.CutPrefix(d.Of, "the input of case "); ofCase {
-			// What PHP's create makes of a case's input, which is no listed
-			// number.
-			in, ok := cases[id]
-			if !ok || rule.make != nil {
-				add(row, "is said to come from the input of a case that does not exist, or by a rule that is not PHP's create")
+		if !known {
+			continue
+		}
+		if rule.ofCase != "" || strings.HasPrefix(d.Of, "the input of case ") {
+			// What PHP's create makes of the input of the one case the rule
+			// names, which is no listed number.
+			in, ok := cases[rule.ofCase]
+			if d.Of != "the input of case "+rule.ofCase || !ok || rule.make != nil {
+				add(row, "does not come from the input of the case its rule names")
 			} else if phpCreate(in.Birthday, in.Sequence, kindOf(in)) != text {
 				add(row, "is not what PHP's create makes of the input of its case")
 			}
 		} else if base, ok := inv.Numbers[d.Of]; !ok || rule.make == nil {
 			add(row, "comes from a name that is neither a number of the inventory nor the input of a case")
+		} else if !elevenASCII(base.Value) {
+			add(row, "comes from a number that is not 11 digits, so its rule cannot make anything of it")
 		} else if rule.make(base.Value) != text {
 			add(row, "is not what its rule makes of the number it names")
 		}
@@ -424,37 +436,39 @@ func passedOrUnknown(year, month, day, firstSafe int) bool {
 // both places.
 type derivation struct {
 	how string
-	// make gives what the rule makes of the number it names. It is nil for the
-	// one value that comes from the input of a case instead.
+	// make gives what the rule makes of the number it names. It is nil for
+	// the one rule that takes the input of a case instead.
 	make func(origin string) string
+	// ofCase is that case's id, for the one rule that takes a case's input.
+	ofCase string
 }
 
 func group(origin string, from, to int) string { return origin[from:to] }
 
 var derivations = map[string]derivation{
-	"a_human":  {"human format yy.mm.dd-nnn.cc", func(o string) string { return human(o) }},
-	"a_spaces": {"groups joined by spaces", func(o string) string { return spaced(o) }},
+	"a_human":  {"human format yy.mm.dd-nnn.cc", func(o string) string { return human(o) }, ""},
+	"a_spaces": {"groups joined by spaces", func(o string) string { return spaced(o) }, ""},
 	"a_dots_space_dash": {"groups joined by dots, a space and a dash", func(o string) string {
 		return group(o, 0, 2) + "." + group(o, 2, 4) + "." + group(o, 4, 6) + " - " + group(o, 6, 9) + "." + group(o, 9, 11)
-	}},
-	"a_leading_space":  {"leading space", func(o string) string { return " " + o }},
-	"a_trailing_space": {"trailing space", func(o string) string { return o + " " }},
-	"a_slash":          {"slash after the fourth digit", func(o string) string { return group(o, 0, 4) + "/" + group(o, 4, 11) }},
-	"a_tab":            {"trailing tab", func(o string) string { return o + "\t" }},
-	"a_letters":        {"prefix abc", func(o string) string { return "abc" + o }},
-	"a_arabic_indic":   {"each digit replaced by an Arabic-Indic digit", func(o string) string { return inScript(0x0660, o) }},
+	}, ""},
+	"a_leading_space":  {"leading space", func(o string) string { return " " + o }, ""},
+	"a_trailing_space": {"trailing space", func(o string) string { return o + " " }, ""},
+	"a_slash":          {"slash after the fourth digit", func(o string) string { return group(o, 0, 4) + "/" + group(o, 4, 11) }, ""},
+	"a_tab":            {"trailing tab", func(o string) string { return o + "\t" }, ""},
+	"a_letters":        {"prefix abc", func(o string) string { return "abc" + o }, ""},
+	"a_arabic_indic":   {"each digit replaced by an Arabic-Indic digit", func(o string) string { return inScript(0x0660, o) }, ""},
 	"a_mixed_nondigits": {"a newline, a backspace and a non-ASCII letter inserted", func(o string) string {
 		return group(o, 0, 3) + "\n" + group(o, 3, 7) + "\b" + group(o, 7, 9) + "é" + group(o, 9, 11)
-	}},
-	"a_ten_digits":       {"last digit dropped", func(o string) string { return group(o, 0, 10) }},
-	"a_twelve_digits":    {"a 7 appended", func(o string) string { return o + "7" }},
-	"a_trailing_newline": {"trailing LF", func(o string) string { return o + "\n" }},
-	"a_trailing_crlf":    {"trailing CRLF", func(o string) string { return o + "\r\n" }},
-	"a_leading_newline":  {"leading LF", func(o string) string { return "\n" + o }},
-	"a_wrong_check":      {"last check digit plus one, modulo ten", func(o string) string { return group(o, 0, 10) + string('0'+(o[10]-'0'+1)%10) }},
+	}, ""},
+	"a_ten_digits":       {"last digit dropped", func(o string) string { return group(o, 0, 10) }, ""},
+	"a_twelve_digits":    {"a 7 appended", func(o string) string { return o + "7" }, ""},
+	"a_trailing_newline": {"trailing LF", func(o string) string { return o + "\n" }, ""},
+	"a_trailing_crlf":    {"trailing CRLF", func(o string) string { return o + "\r\n" }, ""},
+	"a_leading_newline":  {"leading LF", func(o string) string { return "\n" + o }, ""},
+	"a_wrong_check":      {"last check digit plus one, modulo ten", func(o string) string { return group(o, 0, 10) + string('0'+(o[10]-'0'+1)%10) }, ""},
 	// What PHP's create makes of the input of case create-sequence-1000, which
 	// is no listed number: a sequence of four digits.
-	"case-create-sequence-1000": {"PHP create() output for a made-up case input", nil},
+	"case-create-sequence-1000": {"PHP create() output for a made-up case input", nil, "create-sequence-1000"},
 }
 
 func inScript(zero rune, digits string) string {
@@ -474,50 +488,68 @@ type numberShape struct {
 
 var hexRun = regexp.MustCompile(`[0-9A-Fa-f]+`)
 
-// numberShapes gives every number-shaped value of text. In a run of digits
-// with separators between them: 11 digits in a row, always; the
-// yy.mm.dd-nnn.cc form, with one or more separators after the second, fourth,
-// sixth and ninth digit and none elsewhere; a valid number anywhere; and
-// inside a longer run of adjacent digits, any 11 digits whose check digits
-// are what the format computes, since the register issues numbers whose date
-// the format rejects. A commit id or a checksum, 40 or 64 hexadecimal
-// characters with a letter in them, is left alone; any other hexadecimal
-// token is read as digits.
-func numberShapes(text string) map[int]numberShape {
-	read := []byte(digitsAsRead(text))
-	for _, run := range hexRun.FindAllStringIndex(string(read), -1) {
-		token := string(read[run[0]:run[1]])
+// withoutHexIds replaces a commit id or a checksum, a token of 40 or 64
+// hexadecimal characters with a letter in it, with something that is no digit.
+// Any other hexadecimal token is read as digits.
+func withoutHexIds(text string) string {
+	return hexRun.ReplaceAllStringFunc(text, func(token string) string {
 		if (len(token) == 40 || len(token) == 64) && strings.ContainsAny(token, "abcdefABCDEF") {
-			for j := run[0]; j < run[1]; j++ {
-				read[j] = 'g'
-			}
+			return strings.Repeat("g", len(token))
 		}
-	}
+		return token
+	})
+}
+
+// numberShapes gives every number-shaped value of text, as the header of this
+// file defines them. Digits are read after decoding: a digit written in
+// another script or behind an escape is a digit, and the rest of its encoding
+// separates it from nothing.
+func numberShapes(text string) map[int]numberShape {
+	decoded := []byte(withoutHexIds(read(text)))
 	shapes := map[int]numberShape{}
-	for start := 0; start < len(read); {
-		if !isDigit(read[start]) {
+	for start := 0; start < len(decoded); {
+		if !isDigit(decoded[start]) {
 			start++
 			continue
 		}
+		// A run of digits with separators between them: the digits, where each
+		// starts, and how many separators follow each.
 		var digits []byte
-		var offsets []int
+		var offsets, gaps []int
 		end := start
-		for ; end < len(read) && (isDigit(read[end]) || isSeparator(read[end])); end++ {
-			if isDigit(read[end]) {
-				digits = append(digits, read[end])
+	walk:
+		for end < len(decoded) {
+			b := decoded[end]
+			switch {
+			case b == pad:
+				end++
+			case isDigit(b):
+				digits = append(digits, b)
 				offsets = append(offsets, end)
+				gaps = append(gaps, 0)
+				end++
+			case isSeparator(b):
+				if len(digits) > 0 {
+					gaps[len(gaps)-1]++
+				}
+				end++
+			default:
+				break walk
 			}
 		}
 		n := len(digits)
 		for k := 0; k+11 <= n; k++ {
 			window := string(digits[k : k+11])
-			inARow := offsets[k+10]-offsets[k] == 10 && (k == 0 || offsets[k]-offsets[k-1] > 1) && (k+11 == n || offsets[k+11]-offsets[k+10] > 1)
-			form := grouped(offsets, k)
+			inARow := (k == 0 || gaps[k-1] > 0) && (k+11 == n || gaps[k+10] > 0)
+			form := grouped(gaps, k)
+			for i := 0; i < 10 && inARow; i++ {
+				inARow = gaps[k+i] == 0
+			}
 			switch {
-			case inARow:
+			case inARow, n == 11 && (form || formatError(window) == nil):
 				shapes[offsets[k]] = numberShape{digits: window}
-			case form, formed(window), n == 11 && formatError(window) == nil:
-				shapes[offsets[k]] = numberShape{digits: window, longer: n > 11}
+			case form, formed(window), formatError(window) == nil:
+				shapes[offsets[k]] = numberShape{digits: window, longer: true}
 			}
 		}
 		start = end
@@ -527,26 +559,25 @@ func numberShapes(text string) map[int]numberShape {
 
 func isSeparator(b byte) bool {
 	switch b {
-	case '.', '-', ' ', '/', ':', '|', '_', ',', 0:
+	case '.', '-', ' ', '/', ':', '|', '_', ',':
 		return true
 	}
 	// The bytes of a character of another script that is not a digit.
 	return b >= utf8.RuneSelf
 }
 
-// grouped reports whether the eleven digits that start at the k-th of
-// offsets have a separator after the second, the fourth, the sixth and the
-// ninth digit, and nowhere else between them: the yy.mm.dd-nnn.cc form.
-func grouped(offsets []int, k int) bool {
+// grouped reports whether the eleven digits that start at the k-th have a
+// separator after the second, the fourth, the sixth and the ninth, and
+// nowhere else between them: the yy.mm.dd-nnn.cc form.
+func grouped(gaps []int, k int) bool {
 	for i := 0; i < 10; i++ {
-		gap := offsets[k+i+1] - offsets[k+i] - 1
 		switch i {
 		case 1, 3, 5, 8:
-			if gap == 0 {
+			if gaps[k+i] == 0 {
 				return false
 			}
 		default:
-			if gap != 0 {
+			if gaps[k+i] != 0 {
 				return false
 			}
 		}
@@ -559,7 +590,7 @@ func grouped(offsets []int, k int) bool {
 // or not its date exists.
 func formed(d string) bool {
 	base, check := atoi(d[0:9]), atoi(d[9:11])
-	return check == 97-base%97 || check == 97-int((uint32(base)+2_000_000_000)%97)
+	return check == 97-base%97 || laterFormula(base, check)
 }
 
 // unassignable is the owner's rule for 11 digits: a valid number is one the
@@ -617,24 +648,29 @@ func unlisted(text string, registered map[string]bool, firstSafe int) map[int]st
 	return found
 }
 
-// pseudoVersionTimestamp is the fourteen digits Go writes in the
-// pseudo-version of a module: the time of the commit, to the second.
-var pseudoVersionTimestamp = regexp.MustCompile(`-(20[0-9]{12})-[0-9a-f]{12}`)
+// pseudoVersionTime matches a Go pseudo-version, vX.Y.Z-yyyymmddhhmmss-
+// abcdefabcdef, and captures the fourteen digits of its time in the middle.
+// Go writes it in go.mod and go.sum.
+var pseudoVersionTime = regexp.MustCompile(`(v[0-9]+(?:\.[0-9]+){2}(?:-[0-9A-Za-z.]+)?-)(20[0-9]{12})(-[0-9a-f]{12}\b)`)
 
-// withoutTimestamps replaces the timestamp of every pseudo-version with
-// something that is not a digit. Go generates it in go.mod and go.sum.
+// withoutTimestamps replaces the time of every pseudo-version with something
+// that is not a digit, and keeps the rest of the version.
 func withoutTimestamps(text string) string {
-	return pseudoVersionTimestamp.ReplaceAllString(text, "-"+strings.Repeat("x", 14)+"-xxxxxxxxxxxx")
+	return pseudoVersionTime.ReplaceAllString(text, "${1}"+strings.Repeat("x", 14)+"${3}")
 }
 
-// digitsAsRead is text with every digit where the scan can read it: a decimal
-// digit of any script (Unicode category Nd), and a digit behind a Go or JSON
-// escape (\uXXXX, \UXXXXXXXX, \xXX and the three-digit octal form) or a
+// pad marks the bytes of a decoded digit that are not its first: the rest of
+// a character of another script, or of an escape. They are neither a digit
+// nor a separator.
+const pad byte = 1
+
+// read is text with every digit where the scan can read it: a decimal digit
+// of any script (Unicode category Nd), and a digit behind a Go or JSON escape
+// (\uXXXX, \UXXXXXXXX, \xXX and the three-digit octal form) or a
 // percent-encoding, becomes an ASCII digit at the byte where it started. An
-// escaped separator becomes that separator. The other bytes of an escape
-// become 0, which joins digits like a separator does. The length does not
-// change, so offsets hold.
-func digitsAsRead(text string) string {
+// escaped separator becomes that separator. The other bytes of an encoding
+// become pad. The length does not change, so offsets hold.
+func read(text string) string {
 	out := []byte(text)
 	for i, r := range text {
 		if r < utf8.RuneSelf {
@@ -646,7 +682,7 @@ func digitsAsRead(text string) string {
 		}
 		out[i] = '0' + value
 		for j := i + 1; j < i+utf8.RuneLen(r); j++ {
-			out[j] = 0
+			out[j] = pad
 		}
 	}
 	for i := 0; i < len(out); i++ {
@@ -680,8 +716,8 @@ func digitsAsRead(text string) string {
 		}
 		r := rune(n)
 		value, isDigit := digitValue(r)
-		// The escape is its sign and its digits, and for \u, \U and \x a kind
-		// letter before them.
+		// The encoding is its sign and its digits, and for \u, \U and \x a
+		// kind letter before them.
 		end := i + 1 + len(digits)
 		if out[i] == '\\' && out[i+1] != '0' {
 			end++
@@ -695,7 +731,7 @@ func digitsAsRead(text string) string {
 			continue
 		}
 		for j := i + 1; j < end; j++ {
-			out[j] = 0
+			out[j] = pad
 		}
 	}
 	return string(out)
@@ -711,6 +747,17 @@ func sliceOf(out []byte, from, n int) string {
 		return ""
 	}
 	return string(out[from : from+n])
+}
+
+// masked is a path with every digit replaced, of any script: a file name can
+// be a number.
+func masked(path string) string {
+	return strings.Map(func(r rune) rune {
+		if _, isDigit := digitValue(r); isDigit {
+			return '#'
+		}
+		return r
+	}, path)
 }
 
 // decimalZeros are the code points every set of ten decimal digits starts
@@ -761,8 +808,8 @@ func rangeStart(r rune) rune {
 var (
 	// In a test file, every call that builds a birthday counts, whatever its
 	// other arguments are.
-	testBorn        = regexp.MustCompile(`\bBorn(On|InYear)\(\s*([0-9]+)\s*,\s*([^()]*?)\s*\)`)
-	testBornUnknown = regexp.MustCompile(`\bBornUnknown\(\s*([^()]*?)\s*\)`)
+	testBorn       = regexp.MustCompile(`\bBorn(On|InYear)\(\s*([0-9]+)\s*,\s*([^()]*?)\s*\)`)
+	testBornUnkown = regexp.MustCompile(`\bBornUnknown\(\s*([^()]*?)\s*\)`)
 	// In any other file, a Go call counts when every argument is a literal:
 	// an example that makes a number. Prose that names the functions, with a
 	// parameter in the place of an argument, is not one.
@@ -789,7 +836,7 @@ type birthdayProblem struct {
 //
 // In a test file every call counts. In any other file, a Go call counts when
 // all its arguments are literals, and PHP's create counts with a date
-// literal: what it flags there is the number PHP would make.
+// literal: what it flags there is decided by phpCategory, from the inputs.
 func birthdayProblems(source string, testFile bool, firstSafe int) map[int]birthdayProblem {
 	found := map[int]birthdayProblem{}
 	before := fmt.Sprintf("is a birthday built from a date before %d, which the register assigns numbers for", firstSafe)
@@ -858,7 +905,7 @@ func birthdayProblems(source string, testFile bool, firstSafe int) map[int]birth
 		for _, where := range testBorn.FindAllStringSubmatchIndex(source, -1) {
 			born(where, source[where[2]:where[3]], source[where[4]:where[5]], source[where[6]:where[7]])
 		}
-		for _, where := range testBornUnknown.FindAllStringSubmatchIndex(source, -1) {
+		for _, where := range testBornUnkown.FindAllStringSubmatchIndex(source, -1) {
 			found[where[0]] = birthdayProblem{source[where[0]:where[1]], unknown}
 		}
 	} else {
@@ -873,23 +920,16 @@ func birthdayProblems(source string, testFile bool, firstSafe int) map[int]birth
 		}
 	}
 	for _, where := range phpCreateCall.FindAllStringSubmatchIndex(source, -1) {
-		year, _ := strconv.Atoi(source[where[2]:where[3]])
-		month, _ := strconv.Atoi(source[where[4]:where[5]])
-		day, _ := strconv.Atoi(source[where[6]:where[7]])
-		// Without a written sequence, take the lowest one the register
-		// assigns: the call is a complete recipe for a number.
+		// Without a written sequence, PHP picks one itself: take the lowest
+		// the register assigns.
 		sequence := 1
 		if where[8] >= 0 {
 			sequence, _ = strconv.Atoi(source[where[8]:where[9]])
 		}
-		birthday := fmt.Sprintf("%04d-%02d-%02d", year, month, day)
+		birthday := strings.Join([]string{source[where[2]:where[3]], source[where[4]:where[5]], source[where[6]:where[7]]}, "-")
 		for _, kind := range []int{1, 2, 4, 5} {
-			made := phpCreate(birthday, sequence, kind)
-			if len(made) < 11 || literal(made[:11]) < 0 {
-				continue
-			}
-			if digits := made[:11]; !unassignable(digits, firstSafe) {
-				found[where[0]] = birthdayProblem{source[where[0]:where[1]], "makes " + assignable(digits)}
+			if category := phpCategory(birthday, sequence, kind, firstSafe); category != "" {
+				found[where[0]] = birthdayProblem{source[where[0]:where[1]], "makes " + category}
 				break
 			}
 		}
@@ -897,18 +937,142 @@ func birthdayProblems(source string, testFile bool, firstSafe int) map[int]birth
 	return found
 }
 
-// markerOnTheLine gives the offset of the marker on the line that holds
-// offset, or -1.
-func markerOnTheLine(text string, offset int) int {
-	from := strings.LastIndex(text[:offset], "\n") + 1
-	to := strings.IndexByte(text[offset:], '\n')
-	if to < 0 {
-		to = len(text)
-	} else {
-		to += offset
+// phpCategory names what PHP's create makes of these inputs when the register
+// could assign it, and gives "" when the register never would. It decides from
+// the inputs, as phpCreate reads them, and works no number out: so the scan
+// can judge a call for a date that has passed, or for an unknown year,
+// without making its number. PHP makes a number whose check digits are right
+// by construction, so what decides is the month, the date and the sequence.
+func phpCategory(birthday string, sequence, kind, firstSafe int) string {
+	offset, known := kindOffset(kind)
+	if !known || sequence < 0 || sequence > 999 {
+		// No number, or text of another length.
+		return ""
 	}
-	if at := noNumberMarker.FindStringIndex(text[from:to]); at != nil {
-		return from + at[0]
+	piece := func(from, to int) int {
+		if from >= len(birthday) {
+			return 0
+		}
+		if to > len(birthday) {
+			to = len(birthday)
+		}
+		return phpInt(birthday[from:to])
+	}
+	year, month, day := piece(0, 4), piece(5, 7)+offset, piece(8, 10)
+	yy := year % 100
+	if yy < 0 || month < 0 || month > 99 || day < 0 || day > 99 {
+		// The text would not be 11 digits.
+		return ""
+	}
+	// PHP adds 2,000,000 for a year of 2000 or later, so the number reads as
+	// born then; else it reads as born in the 1900s.
+	centuryOf := 1900
+	if year >= 2000 {
+		centuryOf = 2000
+	}
+	bandOfMonth := band(month)
+	valid := bandOfMonth >= 0 && (bandOfMonth == 0 || realDate(centuryOf+yy, bandOfMonth, day))
+	if sequence < 1 || sequence > 998 {
+		return ""
+	}
+	switch {
+	case valid && bandOfMonth == 0 && yy == 0:
+		return "a number of the series for an unknown birth year, which the register assigns"
+	case valid && centuryOf+yy < firstSafe:
+		return fmt.Sprintf("a valid number for a birth date before %d, which the register assigns numbers for", firstSafe)
+	case !valid && bandOfMonth > 0 && (day == 0 || day > 31):
+		return "a number-shaped value with a day of 0 or above 31, which the register issues"
+	}
+	return ""
+}
+
+// goTokens gives what the scan needs to know of a Go file's tokens: where its
+// string literals are, and where each comment starts.
+type goTokens struct {
+	strings  [][2]int
+	comments map[int]string
+}
+
+// scanGo reads a Go file as tokens. It does not need the file to compile.
+func scanGo(source string) goTokens {
+	tokens := goTokens{comments: map[int]string{}}
+	file := token.NewFileSet().AddFile("", -1, len(source))
+	var s scanner.Scanner
+	s.Init(file, []byte(source), func(token.Position, string) {}, scanner.ScanComments)
+	for {
+		pos, tok, lit := s.Scan()
+		if tok == token.EOF {
+			break
+		}
+		at := file.Offset(pos)
+		switch tok {
+		case token.STRING:
+			tokens.strings = append(tokens.strings, [2]int{at, at + len(lit)})
+		case token.COMMENT:
+			tokens.comments[at] = lit
+		}
+	}
+	return tokens
+}
+
+// lineComment reports whether a line comment starts exactly at at.
+func (g goTokens) lineComment(at int) bool {
+	return strings.HasPrefix(g.comments[at], "//")
+}
+
+// inString reports whether at is inside a string literal.
+func (g goTokens) inString(at int) bool {
+	for _, r := range g.strings {
+		if r[0] <= at && at < r[1] {
+			return true
+		}
+	}
+	return false
+}
+
+// callFindings gives where a tracked file builds a birthday the third rule
+// forbids, and where a marker in it has no authority or excuses another
+// number of calls than its line holds. A marker has authority only as a line
+// comment of Go code, and it excuses no call that is written in a string.
+func callFindings(text, path string, firstSafe int) map[int]string {
+	found := map[int]string{}
+	matches := noNumberMarker.FindAllStringSubmatchIndex(text, -1)
+	var tokens goTokens
+	if strings.HasSuffix(path, ".go") {
+		tokens = scanGo(text)
+	}
+	authorised := map[int]int{} // where each authorised marker starts, and the count it claims
+	for _, m := range matches {
+		if strings.HasSuffix(path, ".go") && tokens.lineComment(m[0]) {
+			authorised[m[0]] = atoi(text[m[2]:m[3]])
+		} else {
+			found[m[0]] = "bears text that looks like a marker, which has no authority here"
+		}
+	}
+	excused := map[int]int{}
+	for offset, problem := range birthdayProblems(text, strings.HasSuffix(path, "_test.go"), firstSafe) {
+		marker := markerAfter(text, matches, offset)
+		if _, ok := authorised[marker]; ok && !tokens.inString(offset) {
+			excused[marker]++
+			continue
+		}
+		found[offset] = problem.category
+	}
+	for marker, claims := range authorised {
+		if excused[marker] != claims {
+			found[marker] = "bears a marker whose count is not the number of calls on its line"
+		}
+	}
+	return found
+}
+
+// markerAfter gives the offset of the first marker that follows offset on the
+// same line, or -1. A marker is a line comment, so it ends its line.
+func markerAfter(text string, matches [][]int, offset int) int {
+	for _, m := range matches {
+		if m[0] >= offset && !strings.Contains(text[offset:m[0]], "\n") {
+			return m[0]
+		}
 	}
 	return -1
 }
@@ -933,10 +1097,11 @@ func lineColumn(text string, offset int) (int, int) {
 }
 
 // The scan is a gate, so its own reading is checked, with numbers that exist
-// nowhere but at run time and in memory: the inventory's, and ones made of
-// them for a later first safe year. No number for a date that has passed is
-// made, not even here: what the scan reports for one is seen with firstSafe
-// set after the year of an inventory number.
+// nowhere but at run time and in memory: the inventory's, and a value that is
+// no number. No number for a date that has passed is made, and no complete
+// input of a number of an unknown year is written, not even here: what the
+// scan reports for one is seen with firstSafe set one year after the year of
+// the inventory's number, or with a birth expression that has no sequence.
 
 // TestEveryDecimalSetStartsWhereTheTableSays holds the scan's reading of
 // other scripts' digits to a table written out here, so that a change in this
@@ -974,97 +1139,151 @@ func TestEveryDecimalSetStartsWhereTheTableSays(t *testing.T) {
 
 func TestTheScanReadsEverySpelling(t *testing.T) {
 	digits := pick(t, keyMale).Value
-	groups := []string{digits[:2], digits[2:4], digits[4:6], digits[6:9], digits[9:]}
-	joined := func(sep string) string { return strings.Join(groups, sep) }
-	var mixed strings.Builder
-	for i, r := range digits {
-		switch i % 3 {
-		case 0:
-			mixed.WriteRune(r)
-		case 1:
-			mixed.WriteRune(0x0660 + (r - '0'))
-		default:
-			mixed.WriteRune(0x0966 + (r - '0'))
+	zeros := strings.Repeat("0", 11)
+	encode := func(d string, byte func(c byte) string) string {
+		var b strings.Builder
+		for i := 0; i < len(d); i++ {
+			b.WriteString(byte(d[i]))
+		}
+		return b.String()
+	}
+	mixed := func(d string) string {
+		var b strings.Builder
+		for i, r := range d {
+			switch i % 3 {
+			case 0:
+				b.WriteRune(r)
+			case 1:
+				b.WriteRune(0x0660 + (r - '0'))
+			default:
+				b.WriteRune(0x0966 + (r - '0'))
+			}
+		}
+		return b.String()
+	}
+	// Every way to write eleven digits with nothing between them.
+	inARow := func(d string) map[string]string {
+		return map[string]string{
+			"as digits":                      d,
+			"in Eastern Arabic-Indic digits": inScript(0x06f0, d),
+			"in Devanagari digits":           inScript(0x0966, d),
+			"in fullwidth digits":            inScript(0xff10, d),
+			"in mathematical bold digits":    inScript(0x1d7ce, d),
+			"in double-struck digits, a set that touches the one before it": inScript(0x1d7d8, d),
+			"in three scripts mixed": mixed(d),
+			"in octal escapes":       encode(d, func(c byte) string { return `\` + fmt.Sprintf("%03o", c) }),
+			"in JSON escapes":        encode(d, func(c byte) string { return `\u` + fmt.Sprintf("%04x", c) }),
+			"in long JSON escapes":   encode(d, func(c byte) string { return `\U` + fmt.Sprintf("%08x", c) }),
+			"in hex escapes":         encode(d, func(c byte) string { return `\x` + fmt.Sprintf("%02x", c) }),
+			"percent-encoded":        encode(d, func(c byte) string { return `%` + fmt.Sprintf("%02X", c) }),
 		}
 	}
-	first := digits[0]
-	spellings := map[string]string{
-		"11 digits in a row":   digits,
-		"dots and a dash":      human(digits),
-		"spaces":               spaced(digits),
-		"colons":               joined(":"),
-		"underscores":          joined("_"),
-		"commas":               joined(","),
-		"bars":                 joined("|"),
-		"a slash after four":   digits[:4] + "/" + digits[4:],
-		"Eastern Arabic-Indic": inScript(0x06f0, digits),
-		"Devanagari":           inScript(0x0966, digits),
-		"fullwidth":            inScript(0xff10, digits),
-		"mathematical bold":    inScript(0x1d7ce, digits),
-		"double-struck, a set that touches the one before it": inScript(0x1d7d8, digits),
-		"three scripts mixed":             mixed.String(),
-		"octal escapes":                   `\` + fmt.Sprintf("%03o", first) + digits[1:],
-		"an escaped separator":            digits[:4] + `\x2d` + digits[4:],
-		"a JSON escape":                   `\u` + fmt.Sprintf("%04x", first) + digits[1:],
-		"a long JSON escape":              `\U` + fmt.Sprintf("%08x", first) + digits[1:],
-		"a hex escape":                    `\x` + fmt.Sprintf("%02x", first) + digits[1:],
-		"percent-encoded":                 `%` + fmt.Sprintf("%02X", first) + digits[1:],
-		"another script behind an escape": `\u` + fmt.Sprintf("%04x", 0x0660+rune(first-'0')) + digits[1:],
+	// The yy.mm.dd-nnn.cc form, with every separator the scan reads.
+	groupedForms := func(d string) map[string]string {
+		forms := map[string]string{}
+		for _, sep := range []string{".", "-", " ", "/", ":", "|", "_", ",", "\u00a0"} {
+			forms["groups joined by "+sep] = d[:2] + sep + d[2:4] + sep + d[4:6] + sep + d[6:9] + sep + d[9:]
+		}
+		forms["groups joined by escaped separators"] = d[:2] + `\x2e` + d[2:4] + `\x2e` + d[4:6] + `\x2d` + d[6:9] + `\x2e` + d[9:]
+		return forms
 	}
-	for name, text := range spellings {
-		shapes := numberShapes("n = " + text + ";")
+	// Both a valid number and one with wrong check digits, of which the
+	// scan's checksum branch knows nothing.
+	for _, d := range []string{digits, zeros} {
+		for name, forms := range map[string]map[string]string{"in a row": inARow(d), "in the grouped form": groupedForms(d)} {
+			for spelling, text := range forms {
+				shapes := numberShapes("n = " + text + ";")
+				if s, ok := shapes[4]; len(shapes) != 1 || !ok || s.digits != d || s.longer {
+					t.Errorf("the scan does not read a value written %s, %s (%d values found)", spelling, name, len(shapes))
+				}
+			}
+		}
+	}
+	// Any other grouping is found when the value is a valid number, and not
+	// when it is not.
+	for name, other := range map[string]func(string) string{
+		"with a slash after four digits": func(d string) string { return d[:4] + "/" + d[4:] },
+		"with a space inside a group":    func(d string) string { return d[:1] + " " + d[1:] },
+	} {
+		shapes := numberShapes("n = " + other(digits) + ";")
 		if s, ok := shapes[4]; len(shapes) != 1 || !ok || s.digits != digits {
-			t.Errorf("the scan does not read the number written as %s (%d values found)", name, len(shapes))
+			t.Errorf("the scan does not read a valid number written %s", name)
+		}
+		if got := len(numberShapes(other(zeros))); got != 0 {
+			t.Errorf("the scan reads a value with wrong check digits written %s, as %d values", name, got)
 		}
 	}
-	// Inside a longer run of digits, the number is found where it starts.
-	if s, ok := numberShapes("n = 0032" + digits + ";")[8]; !ok || s.digits != digits {
+	// Inside a longer run of digits, a valid number, or one whose check digits
+	// are what the format computes although its date does not exist, is found
+	// where it starts. A longer run without one is not.
+	if s, ok := numberShapes("n = 0032" + digits + ";")[8]; !ok || s.digits != digits || !s.longer {
 		t.Error("the scan does not read the number inside a longer run of digits")
 	}
+	main := pick(t, keyMale)
+	dayCode := phpCreate("2093-09-37", main.Sequence, main.Type)
+	if s, ok := numberShapes("7" + dayCode + "3")[1]; !ok || s.digits != dayCode || !s.longer {
+		t.Error("the scan does not find a number the format rejects for its day inside a longer run")
+	}
+	for _, text := range []string{"0032" + zeros, strings.Repeat("7", 12)} {
+		if got := len(numberShapes(text)); got != 0 {
+			t.Errorf("the scan reads a longer run of digits without a number in it, as %d values", got)
+		}
+	}
+
 	for name, text := range map[string]string{
-		"not the grouped form, and not valid": "2026-12-07-123",
-		"a date and a time":                   "2026-12-07T14:23:53Z",
-		"a version":                           "v1.2.3",
-		"ten digits":                          strings.Repeat("0", 10),
-		"a commit id":                         "abc" + digits + strings.Repeat("d", 26),
-		"a checksum":                          strings.Repeat("a", 27) + digits + strings.Repeat("e", 26),
-		"a longer run with no number in it":   strings.Repeat("7", 12),
+		"eleven digits with a letter between the groups":       zeros[:2] + "@" + zeros[2:4] + "@" + zeros[4:6] + "@" + zeros[6:9] + "@" + zeros[9:],
+		"eleven digits, not in the grouped form and not valid": "2026-12-07-123",
+		"a date and a time": "2026-12-07T14:23:53Z",
+		"a version":         "v1.2.3",
+		"ten digits":        strings.Repeat("0", 10),
+		"a commit id":       "abc" + digits + strings.Repeat("d", 26),
+		"a checksum":        strings.Repeat("a", 27) + zeros + strings.Repeat("e", 26),
 	} {
 		if got := len(numberShapes(text)); got != 0 {
-			t.Errorf("the scan reads %s as %d values", name, got)
+			t.Errorf("the scan reads %s, as %d values", name, got)
 		}
 	}
 	// Any other hexadecimal token is read as digits.
-	if got := len(numberShapes("abc" + digits + "zz")); got != 1 {
+	if got := len(numberShapes("abc" + zeros + "zz")); got != 1 {
 		t.Errorf("a hexadecimal token that is no commit id: %d values, want 1", got)
 	}
-	// Inside a longer run, a number the format rejects for its day is found
-	// when its check digits are what the format computes: the register issues
-	// such numbers. It is made here, for the inventory's own year, and never
-	// written down.
-	dayCode := phpCreate("2093-09-37", pick(t, keyMale).Sequence, pick(t, keyMale).Type)
-	if s, ok := numberShapes("7" + dayCode + "3")[1]; !ok || s.digits != dayCode || !s.longer {
-		t.Error("the scan does not find a number the format rejects for its day inside a longer run")
+	// In go.mod and go.sum, the time of a pseudo-version is not read. The rest
+	// of the version is kept, and the same digits elsewhere are read.
+	version := "example.com/x v0.1.2-20261204000000-abcdef012345 h1:QWERTYUIOPasdfghjklZXCvbnm0123456789ABCD=\n"
+	if kept := withoutTimestamps(version); strings.Contains(kept, "20261204000000") || !strings.Contains(kept, "v0.1.2-"+strings.Repeat("x", 14)+"-abcdef012345 ") {
+		t.Error("the time of a pseudo-version is not replaced on its own")
+	}
+	if kept := withoutTimestamps("x 20261204000000-abcdef012345 y"); kept != "x 20261204000000-abcdef012345 y" {
+		t.Error("fourteen digits that are no time of a pseudo-version are replaced")
+	}
+	// A path is shown with every digit replaced, of any script.
+	for _, path := range []string{"docs/" + human(digits) + ".md", "docs/" + inScript(0x06f0, digits) + ".md", "docs/" + zeros + ".md"} {
+		if got := masked(path); strings.ContainsFunc(got, func(r rune) bool { _, isDigit := digitValue(r); return isDigit }) || len(got) != len([]rune(path)) {
+			t.Error("a path keeps a digit, or changes length, when masked")
+		}
+	}
+	if got := masked("docs/" + human(digits) + ".md"); got != "docs/##.##.##-###.##.md" {
+		t.Error("a masked path is not what the scan says it is")
 	}
 }
 
 func TestTheScanDecidesLikeTheOwner(t *testing.T) {
-	n := pick(t, keyMale)
-	made := func(birthday string, sequence int) string { return phpCreate(birthday, sequence, n.Type) }
+	main := pick(t, keyMale)
+	made := func(birthday string, sequence int) string { return phpCreate(birthday, sequence, main.Type) }
 	cases := []struct {
 		name         string
 		digits       string
 		unassignable bool
 	}{
-		{"the inventory's number, for 2093", n.Value, true},
-		{"a wrong check digit", n.Value[:10] + string('0'+(n.Value[10]-'0'+1)%10), true},
-		{"a sequence of 999", made(n.Birthday, 999), true},
-		{"a sequence of 0", made(n.Birthday, 0), true},
-		{"a month of 13", made("2093-13-17", n.Sequence), true},
-		{"30 February", made("2093-02-30", n.Sequence), true},
-		{"29 February of a common year", made("2093-02-29", n.Sequence), true},
-		{"a day of 0, which the register issues", made("2093-09-00", n.Sequence), false},
-		{"a day of 37, which the register issues", made("2093-09-37", n.Sequence), false},
+		{"the inventory's number, for 2093", main.Value, true},
+		{"a wrong check digit", main.Value[:10] + string('0'+(main.Value[10]-'0'+1)%10), true},
+		{"a sequence of 999", made(main.Birthday, 999), true},
+		{"a sequence of 0", made(main.Birthday, 0), true},
+		{"a month of 13", made("2093-13-17", main.Sequence), true},
+		{"30 February", made("2093-02-30", main.Sequence), true},
+		{"29 February of a common year", made("2093-02-29", main.Sequence), true},
+		{"a day of 0, which the register issues", made("2093-09-00", main.Sequence), false},
+		{"a day of 37, which the register issues", made("2093-09-37", main.Sequence), false},
 	}
 	for _, c := range cases {
 		if got := unassignable(c.digits, firstSafeYear); got != c.unassignable {
@@ -1074,7 +1293,7 @@ func TestTheScanDecidesLikeTheOwner(t *testing.T) {
 	// The same number is one the register could assign when the first safe
 	// year is later: that is how the scan is tested without making a number
 	// for a passed date.
-	if unassignable(n.Value, 2094) {
+	if unassignable(main.Value, 2094) {
 		t.Error("a number for 2093 is unassignable from 2094 on")
 	}
 
@@ -1082,118 +1301,179 @@ func TestTheScanDecidesLikeTheOwner(t *testing.T) {
 	zeros := strings.Repeat("0", 11)
 	for _, c := range []struct{ text, category string }{
 		{"x " + zeros + " y", "holds a number-shaped value that the inventory does not list"},
-		{"x " + made("2093-09-37", n.Sequence) + " y", "holds a number-shaped value with a day of 0 or above 31, which the register issues, and the inventory does not list it"},
-		{"x " + n.Value + " y", "holds a valid number for a year from 2090 on that the inventory does not list"},
-		{"x " + n.Value + " y", "holds a valid number for a year from 2090 on that the inventory does not list"},
+		{"x " + made("2093-09-37", main.Sequence) + " y", "holds a number-shaped value with a day of 0 or above 31, which the register issues, and the inventory does not list it"},
+		{"x " + main.Value + " y", "holds a valid number for a year from 2090 on that the inventory does not list"},
 	} {
 		if got := unlisted(c.text, none, firstSafeYear); len(got) != 1 || got[2] != c.category {
-			t.Errorf("the scan reports %v, want one value at byte 2: %s", got, c.category)
+			t.Errorf("the scan does not report one value at byte 2 as %q", c.category)
 		}
 	}
 	// Inside a longer run, a value the register never assigns needs no entry.
-	for _, digits := range []string{zeros, made(n.Birthday, 999), n.Value[:10] + "0"} {
-		if got := unlisted("7"+digits+"3", none, firstSafeYear); len(got) != 0 {
-			t.Errorf("the scan reports %v inside a longer run, and wants nothing", got)
+	for _, d := range []string{zeros, made(main.Birthday, 999), main.Value[:10] + "0"} {
+		if got := unlisted("7"+d+"3", none, firstSafeYear); len(got) != 0 {
+			t.Errorf("the scan reports %d values inside a longer run, and wants none", len(got))
 		}
 	}
 	// Inside a longer run, one it may issue does.
-	if got := unlisted("7"+made("2093-09-37", n.Sequence)+"3", none, firstSafeYear); len(got) != 1 {
-		t.Errorf("the scan reports %v for a day code inside a longer run, and wants one value", got)
+	if got := unlisted("7"+made("2093-09-37", main.Sequence)+"3", none, firstSafeYear); len(got) != 1 {
+		t.Errorf("the scan reports %d values for a day code inside a longer run, and wants one", len(got))
 	}
-	// Listed values pass, and the scan reads what it is given.
-	listed := map[string]bool{n.Value: true}
-	if got := unlisted("a "+human(n.Value)+" b", listed, firstSafeYear); len(got) != 0 {
-		t.Errorf("the scan reports a listed number: %v", got)
+	// A listed value passes.
+	if got := unlisted("a "+human(main.Value)+" b", map[string]bool{main.Value: true}, firstSafeYear); len(got) != 0 {
+		t.Errorf("the scan reports a listed number, as %d values", len(got))
 	}
-	// The timestamp of a pseudo-version is not a number.
-	goSum := "example.com/x v0.1.2-20261204000000-abcdefabcdef1234 h1:abcdefghijklmnopqrstuvwxyz0123456789ABCD=\n"
-	if got := unlisted(withoutTimestamps(goSum), none, firstSafeYear); len(got) != 0 {
-		t.Errorf("the scan reports %v in go.sum", got)
+
+	// What PHP's inputs make, decided from the inputs alone, agrees with the
+	// rule on every number of the inventory, at the real year and one later.
+	inv := loadInventory(t)
+	for i, key := range inventoryKeys(t, inv) {
+		n := inv.Numbers[key]
+		number := phpCreate(n.Birthday, n.Sequence, n.Type)
+		for _, year := range []int{firstSafeYear, 2094} {
+			fromNumber := !unassignable(number, year)
+			fromInputs := phpCategory(n.Birthday, n.Sequence, n.Type, year) != ""
+			if fromNumber != fromInputs {
+				t.Errorf("inventory row %d: its number says the register could assign it: %v, and its inputs say: %v, for a first safe year of %d", i+1, fromNumber, fromInputs, year)
+			}
+		}
+	}
+	// A birthday with no year and no month is a series the register assigns,
+	// whatever the day digits: with a sequence the register assigns, PHP's
+	// inputs make such a number, and with any other sequence they make none.
+	// Every pair is tried, so that no particular one is written here.
+	series := "a number of the series for an unknown birth year, which the register assigns"
+	for sequence := 0; sequence < 1000; sequence++ {
+		ofTheSeries := 0
+		for day := 0; day < 100; day++ {
+			switch category := phpCategory(fmt.Sprintf("0000-00-%02d", day), sequence, 1, firstSafeYear); category {
+			case "":
+			case series:
+				ofTheSeries++
+			default:
+				t.Errorf("a birthday of an unknown year gives another category than the series, for one pair")
+			}
+		}
+		want := 0
+		if sequence >= 1 && sequence <= 998 {
+			want = 100
+		}
+		if ofTheSeries != want {
+			t.Fatalf("with a sequence in the 900s and below %d: %d of 100 day digits give the series, want %d", sequence, ofTheSeries, want)
+		}
+	}
+	// The other boundaries, with the inventory's own date.
+	before := "a valid number for a birth date before 2094, which the register assigns numbers for"
+	dayCode := "a number-shaped value with a day of 0 or above 31, which the register issues"
+	for i, c := range []struct {
+		birthday  string
+		sequence  int
+		kind      int
+		firstSafe int
+		want      string
+	}{
+		{main.Birthday, main.Sequence, main.Type, firstSafeYear, ""},
+		{main.Birthday, main.Sequence, main.Type, 2094, before},
+		{main.Birthday, 999, main.Type, 2094, ""},
+		{main.Birthday, 1000, main.Type, 2094, ""},
+		{main.Birthday, -1, main.Type, 2094, ""},
+		{main.Birthday, main.Sequence, 7, 2094, ""},
+		{"2093-09-37", main.Sequence, main.Type, firstSafeYear, dayCode},
+		{"2093-09-37", 999, main.Type, firstSafeYear, ""},
+		{"2093-02-30", main.Sequence, main.Type, firstSafeYear, ""},
+		{"2093-13-17", main.Sequence, main.Type, firstSafeYear, ""},
+		{"1899-02-30", 998, main.Type, firstSafeYear, ""},
+		{"2199-10-19", 2, main.Type, firstSafeYear, ""},
+	} {
+		if got := phpCategory(c.birthday, c.sequence, c.kind, c.firstSafe); got != c.want {
+			t.Errorf("boundary case %d: the inputs make %q, want %q", i, got, c.want)
+		}
 	}
 }
 
 func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 	quiet := linesOf(t, "testdata/scan/quiet.md")
-	day := pick(t, keyMale).Value[4:6]
+	main := pick(t, keyMale)
+	before2094 := "is a birthday built from a date before 2094, which the register assigns numbers for"
+	unknown := "is a birthday built from an unknown year: those series are in use"
 
 	// In the repository, at the real year, nothing in the quiet file builds a
-	// number anybody could hold, in a guide or in a test.
+	// number anybody could hold, in a guide or in a test. In a test the prose
+	// of its first two lines is not read.
 	for _, testFile := range []bool{false, true} {
 		source := strings.Join(quiet, "\n")
 		if testFile {
-			source = quiet[2] // the one line with a complete call
+			source = quiet[2]
 		}
-		if got := birthdayProblems(source, testFile, firstSafeYear); len(got) != 0 {
-			t.Errorf("the scan flags %d calls in the quiet file (test file: %v)", len(got), testFile)
+		if got := len(birthdayProblems(source, testFile, firstSafeYear)); got != 0 {
+			t.Errorf("the scan flags %d calls in the quiet file (test file: %v)", got, testFile)
 		}
 	}
 
 	// One first safe year later, the inventory's own inputs count: a Go call
 	// and a PHP call for the inventory's number are reported.
-	phpCall := "cre" + "ate('2093-09-17', " + strconv.Itoa(pick(t, keyMale).Sequence) + ")"
+	phpCall := "cre" + "ate(" + strconv.Quote(main.Birthday) + ", " + strconv.Itoa(main.Sequence) + ")"
 	source := quiet[2] + "\n" + phpCall
 	found := birthdayProblems(source, false, 2094)
 	at := strings.Index(source, "Born"+"On(")
-	if len(found) != 2 || found[at].category != "is a birthday built from a date before 2094, which the register assigns numbers for" {
-		t.Fatalf("the scan reports %d calls a year later, want 2", len(found))
+	category, call := "", ""
+	if len(found) == 2 {
+		category, call = found[at].category, found[at].call
 	}
-	if found[at].call != "Born"+"On(2093, time.September, 17)" || found[len(quiet[2])+1].call != "create('2093-09-17', 3" {
-		t.Error("the scan does not name the calls as they are written")
+	if category != before2094 || call != "Born"+"On(2093, time.September, 17)" || found[len(quiet[2])+1].call != "create("+strconv.Quote(main.Birthday)+", "+strconv.Itoa(main.Sequence) {
+		t.Errorf("the scan reports %d calls a year later, want the Go call and the PHP call, with their categories", len(found))
 	}
-	for _, call := range []string{
-		"rrn.Create(rrn.Born" + "On(2093, time.September, 17), 3, rrn.KindRijksregisternummer)",
-		"rrn.Create(rrn.Born" + "InYear(2093, 99), 3, rrn.KindRijksregisternummer)",
+	for _, c := range []struct{ call, want string }{
+		{"rrn.Create(rrn.Born" + "On(2093, time.September, 17), 3, rrn.KindRijksregisternummer)", before2094},
+		{"rrn.Create(rrn.Born" + "InYear(2093, 99), 3, rrn.KindRijksregisternummer)", before2094},
+		// A birth expression alone: no sequence, so no recipe.
+		{"rrn.Born" + "Unknown(" + main.Value[4:6] + ")", unknown},
+		{"rrn.Born" + "InYear(0, " + main.Value[4:6] + ")", unknown},
+		// PHP's create with a birthday only, or with a sequence the register
+		// never assigns: nothing is worked out.
+		{"cre" + "ate('0000-00-" + main.Value[4:6] + "')", "makes a number of the series for an unknown birth year, which the register assigns"},
+		{"cre" + "ate('0000-00-" + main.Value[4:6] + "', 999)", ""},
+		{"cre" + "ate('2093-09-37', 3)", "makes a number-shaped value with a day of 0 or above 31, which the register issues"},
+		{"cre" + "ate('2093-02-30', 1)", ""},
 	} {
-		if got := birthdayProblems(call, false, 2094); len(got) != 1 {
-			t.Errorf("a Go call with literal arguments, a year later: %d calls reported, want 1", len(got))
+		got := birthdayProblems(c.call, false, 2094)
+		gotCategory := ""
+		for _, problem := range got {
+			gotCategory = problem.category
+		}
+		if (len(got) == 1) != (c.want != "") || gotCategory != c.want {
+			t.Errorf("in a guide, a call of %d characters is reported with %q, want %q", len(c.call), gotCategory, c.want)
 		}
 	}
 	// In a test file, a call with variables counts too.
-	for _, c := range []struct {
-		call string
-		want int
-	}{
-		{"rrn.Born" + "On(2093, m, d)", 1},
-		{"rrn.Born" + "On(" + "2093" + ", m, d)", 1},
-		{"rrn.Born" + "On(2093, time.September, 17)", 1},
-		{"rrn.Born" + "InYear(2093, day)", 1},
-		{"rrn.Born" + "On(2100, m, d)", 0},              // the port refuses the year
-		{"rrn.Born" + "On(2093, time.February, 30)", 0}, // and a date that does not exist
-		{"rrn.Born" + "InYear(2093, 100)", 0},           // and day digits above 99
-		{"rrn.Born" + "On(2093, 13, 17)", 0},            // and a month outside the calendar
-	} {
-		if got := len(birthdayProblems(c.call, true, 2094)); got != c.want {
-			t.Errorf("in a test file, call %d: %d reported, want %d", len(c.call), got, c.want)
-		}
-	}
-	// Prose that names the functions is not a call: the quiet file's first two lines, in a guide.
-	if got := birthdayProblems(quiet[0]+"\n"+quiet[1], false, 2094); len(got) != 0 {
-		t.Errorf("the scan flags %d calls in prose", len(got))
-	}
-
-	// An unknown year is a series the register assigns, at any year. The calls
-	// are put together here, so that no complete one is written down.
-	unknown := "is a birthday built from an unknown year: those series are in use"
 	for i, c := range []struct {
-		source   string
-		testFile bool
-		want     string
+		call string
+		want string
 	}{
-		{"rrn.Create(rrn.Born" + "Unknown(" + day + "), 3, rrn.KindRijksregisternummer)", false, unknown},
-		{"rrn.Create(rrn.Born" + "InYear(0, " + day + "), 3, rrn.KindRijksregisternummer)", false, unknown},
-		{"rrn.Create(rrn.Born" + "Unknown(day), 3, rrn.KindRijksregisternummer)", true, unknown},
-		{"rrn.Create(rrn.Born" + "InYear(0, day), 3, rrn.KindRijksregisternummer)", true, unknown},
-		{"cre" + "ate('0000-00-" + day + "', 3)", false, "makes a valid number of the series for an unknown birth year, which the register assigns"},
-		{"cre" + "ate('2093-09-37', 3)", false, "makes a number-shaped value with a day of 0 or above 31, which the register issues"},
+		{"rrn.Born" + "On(2093, m, d)", before2094},
+		{"rrn.Born" + "On(" + "2093" + ", m, d)", before2094},
+		{"rrn.Born" + "On(2093, time.September, 17)", before2094},
+		{"rrn.Born" + "InYear(2093, day)", before2094},
+		{"rrn.Born" + "On(2100, m, d)", ""},              // the port refuses the year
+		{"rrn.Born" + "On(2093, time.February, 30)", ""}, // and a date that does not exist
+		{"rrn.Born" + "InYear(2093, 100)", ""},           // and day digits above 99
+		{"rrn.Born" + "On(2093, 13, 17)", ""},            // and a month outside the calendar
+		{"rrn.Born" + "On(0, time.January, 1)", ""},      // and a year of 0 with a month
+		{"rrn.Born" + "Unknown(day)", unknown},           // a symbolic day: no recipe
+		{"rrn.Born" + "InYear(0, day)", unknown},
 	} {
-		got := birthdayProblems(c.source, c.testFile, firstSafeYear)
-		category := ""
+		got := birthdayProblems(c.call, true, 2094)
+		gotCategory := ""
 		for _, problem := range got {
-			category = problem.category
+			gotCategory = problem.category
 		}
-		if len(got) != 1 || category != c.want {
-			t.Errorf("the scan reports %d calls of category %q for case %d (test file: %v), want one", len(got), category, i, c.testFile)
+		if (len(got) == 1) != (c.want != "") || gotCategory != c.want {
+			t.Errorf("in a test file, call %d is reported with %q, want %q", i, gotCategory, c.want)
 		}
+	}
+	// Prose that names the functions is not a call: the quiet file's first two
+	// lines, in a guide.
+	if got := len(birthdayProblems(quiet[0]+"\n"+quiet[1], false, 2094)); got != 0 {
+		t.Errorf("the scan flags %d calls in prose", got)
 	}
 }
 
@@ -1210,26 +1490,48 @@ func linesOf(t *testing.T, path string) []string {
 	return lines
 }
 
-// TestTheScanReportsAPlaceAndACategoryOnly plants cases in a copy of the
-// repository and holds the whole of what the scan reports to places and
-// categories: none of it holds a number, the inputs of one, a call, or the
-// path of the copy. The numbers planted are a value that is no number, and
-// the inventory's own: one first safe year later counts as assignable.
-func TestTheScanReportsAPlaceAndACategoryOnly(t *testing.T) {
+// A planted repository: the inventory with one number and two derived values,
+// the one create case a derived value names, and files with planted cases.
+type planted struct {
+	root   string
+	files  []string // tracked, in the order git lists them
+	main   inventoryNumber
+	zeros  string
+	canary string // the text of docs/canary.md
+	goFile string // the text of zz.go
+}
+
+// place gives how the scan names a tracked file.
+func (p planted) place(path string) string {
+	return fmt.Sprintf("tracked file %d (%s)", slices.Index(p.files, path)+1, masked(path))
+}
+
+// at gives how the scan names a position in a planted file.
+func (p planted) at(path, text string, offset int) string {
+	line, column := lineColumn(text, offset)
+	return fmt.Sprintf("%s:%d:%d", p.place(path), line, column)
+}
+
+func plantRepository(t *testing.T) planted {
+	t.Helper()
+	inv := readInventory(t, ".")
+	main, ok := inv.Numbers[keyMale]
+	if !ok {
+		t.Fatal("the inventory has no number " + keyMale)
+	}
+	aHuman, ok := inv.Derived["a_human"]
+	if !ok {
+		t.Fatal("the inventory has no derived value a_human")
+	}
+	ofCase := derivations["case-create-sequence-1000"]
+	theCase, ok := createInputs(t, ".")[ofCase.ofCase]
+	if !ok {
+		t.Fatal("the create cases have no case " + ofCase.ofCase)
+	}
+
 	root := t.TempDir()
-	git := func(args ...string) {
-		t.Helper()
-		if err := exec.Command("git", append([]string{"-C", root}, args...)...).Run(); err != nil {
-			t.Fatalf("git %s in the copy: %s", args[0], errKind(err))
-		}
-	}
-	git("init", "-q")
-	if err := os.CopyFS(filepath.Join(root, "testdata", "conformance"), os.DirFS("testdata/conformance")); err != nil {
-		t.Fatalf("the fixtures cannot be copied: %s", errKind(err))
-	}
-	n := pick(t, keyMale)
-	zeros := strings.Repeat("0", 11)
-	plant := func(path, text string) string {
+	p := planted{root: root, main: main, zeros: strings.Repeat("0", 11)}
+	write := func(path, text string) string {
 		t.Helper()
 		full := filepath.Join(root, path)
 		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
@@ -1238,86 +1540,167 @@ func TestTheScanReportsAPlaceAndACategoryOnly(t *testing.T) {
 		if err := os.WriteFile(full, []byte(text), 0o644); err != nil {
 			t.Fatalf("a file of the copy cannot be written: %s", errKind(err))
 		}
+		p.files = append(p.files, path)
 		return text
 	}
-	plant("docs/"+zeros+".md", "its name is the case\n")
-	canary := plant("docs/canary.md", strings.Join([]string{
-		"x " + zeros + " y",
-		"rrn.Create(rrn.Born" + "On(2093, time.September, 17), 3, rrn.KindRijksregisternummer)",
+	encode := func(v any) string {
+		t.Helper()
+		raw, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal("a file of the copy cannot be encoded")
+		}
+		return string(raw) + "\n"
+	}
+	write(inventoryFile, encode(inventory{
+		Numbers: map[string]inventoryNumber{keyMale: main},
+		Derived: map[string]inventoryDerived{"a_human": aHuman, "case-create-sequence-1000": inv.Derived["case-create-sequence-1000"]},
+	}))
+	write(createCasesFile, encode(map[string]any{"cases": []any{map[string]any{"id": ofCase.ofCase, "input": theCase}}}))
+
+	goCall := "rrn.Create(rrn.Born" + "On(2093, time.September, 17), 3, rrn.KindRijksregisternummer)"
+	marker := markerHead + markerTail
+	canaryName := "docs/" + p.zeros + ".md"
+	write(canaryName, "its name is a number-shaped value\n")
+	p.canary = write("docs/canary.md", strings.Join([]string{
+		"x " + p.zeros + " y",
+		goCall,
 		"cre" + "ate('2093-09-17', 3)",
-		"rrn.Create(rrn.Born" + "On(2093, time.September, 17), 3, rrn.KindRijksregisternummer) " + markerHead + markerTail + "1 call: planted, the call makes no number here",
-		"x := 1 " + markerHead + markerTail + "1 call: planted, the line holds none",
-		// A marker for one call does not cover a second one on the same line.
-		"rrn.Create(rrn.Born" + "On(2093, time.September, 17), 3, rrn.KindRijksregisternummer) " + markerHead + markerTail + "1 call: planted" + "; rrn.Create(rrn.Born" + "InYear(2093, 99), 3, rrn.KindRijksregisternummer)",
+		// In a file that is not Go, a marker has no authority.
+		goCall + " " + marker + "1 call: planted, the call makes no number here",
+		"x := 1 " + marker + "1 call: planted, it excuses nothing",
 	}, "\n")+"\n")
-	plant("go.sum", "example.com/x v0.1.2-20261204000000-abcdefabcdef1234 h1:abcdefghijklmnopqrstuvwxyz0123456789ABCD=\n")
-	linkText := "x" + zeros + "y"
-	if err := os.Symlink(linkText, filepath.Join(root, "docs", "link")); err != nil {
+	write("docs/rrn-"+human(main.Value)+".md", "x "+p.zeros+" y\n")
+	write("go.sum", "example.com/x v0.1.2-20261204000000-abcdef012345 h1:QWERTYUIOPasdfghjklZXCvbnm0123456789ABCD=\n")
+	// In Go code, a marker has authority as a line comment only, and it
+	// excuses no call that is written in a string.
+	p.goFile = write("zz.go", strings.Join([]string{
+		"package zz",
+		"",
+		"import \"time\"",
+		"",
+		"var _ = " + goCall + " " + marker + "1 call: planted, the call makes no number here",
+		"var _ = " + goCall + " " + marker + "2 calls: planted, the line holds one",
+		"var _ = \"" + marker + "1 call: planted, in a string\"",
+		"var _ = \"" + goCall + "\" " + marker + "1 call: planted, for a call in a string",
+	}, "\n")+"\n")
+	if err := os.Symlink("x"+p.zeros+"y", filepath.Join(root, "docs", "link")); err != nil {
 		t.Fatalf("a symbolic link of the copy cannot be made: %s", errKind(err))
 	}
-	git("add", "-A")
+	p.files = append(p.files, "docs/link")
+	slices.Sort(p.files)
+	for _, args := range [][]string{{"init", "-q"}, {"add", "-A"}} {
+		if err := exec.Command("git", append([]string{"-C", root}, args...)...).Run(); err != nil {
+			t.Fatalf("git %s in the copy: %s", args[0], errKind(err))
+		}
+	}
+	return p
+}
 
-	found := scanRepository(t, root, 2094)
-	byPlace := map[string]string{}
-	for _, f := range found {
-		byPlace[f.place] = f.category
+// TestTheScanReportsAPlaceAndACategoryOnly plants cases in a copy of the
+// repository's layout and holds the whole of what the scan reports to an
+// exact list of places and categories: none of it holds a number, the inputs
+// of one, a call, a count read from the file, or the path of the copy. The
+// numbers planted are a value that is no number, and the inventory's own: one
+// first safe year later counts as assignable.
+func TestTheScanReportsAPlaceAndACategoryOnly(t *testing.T) {
+	p := plantRepository(t)
+	found := scanRepository(t, p.root, 2094)
+
+	before2094 := "is a birthday built from a date before 2094, which the register assigns numbers for"
+	unlistedZeros := "holds a number-shaped value that the inventory does not list"
+	noAuthority := "bears text that looks like a marker, which has no authority here"
+	wrongCount := "bears a marker whose count is not the number of calls on its line"
+	canary, goFile := "docs/canary.md", "zz.go"
+	goCall := "rrn.Create(rrn.Born" + "On(2093, time.September, 17), 3, rrn.KindRijksregisternummer)"
+	marker := markerHead + markerTail
+	inCanary := func(needle string, nth int) int {
+		t.Helper()
+		at := -1
+		for range nth + 1 {
+			at = strings.Index(p.canary[at+1:], needle) + at + 1
+		}
+		return at
 	}
-	// The place of a finding: the file, and the line and the byte of what it
-	// reports.
-	where := func(offset int) string {
-		line, column := lineColumn(canary, offset)
-		return fmt.Sprintf("docs/canary.md:%d:%d", line, column)
+	inGoFile := func(needle string, nth int) int {
+		t.Helper()
+		at := -1
+		for range nth + 1 {
+			at = strings.Index(p.goFile[at+1:], needle) + at + 1
+		}
+		return at
 	}
-	first := func(needle string) int { return strings.Index(canary, needle) }
-	marked := first("x := 1 ") + len("x := 1 ")
-	guarded := first(markerTail+"1 call: planted;") - len(markerHead)
-	before := "is a birthday built from a date before 2094, which the register assigns numbers for"
-	for place, want := range map[string]string{
-		where(first(zeros)):          "holds a number-shaped value that the inventory does not list",
-		where(first("Born" + "On(")): before,
-		where(first("cre")):          "makes a valid number for a birth date that has passed, which the register assigns numbers for",
-		"docs/link:1:2":              "holds a number-shaped value that the inventory does not list",
-		where(marked):                "bears a marker that excuses 1 calls, and its line holds 0",
-		where(guarded):               "bears a marker that excuses 1 calls, and its line holds 2",
-	} {
-		if got := byPlace[place]; got != want {
-			t.Errorf("the scan reports %q at %s, want %q", got, place, want)
+	passed := "a birth date that has passed, which the register assigns numbers for"
+	expected := []string{
+		"inventory row 1: is a valid number for " + passed,
+		"inventory row 1: is for a date that has passed or an unknown year, and is not kept raw: marked invalid, with a sequence the register never assigns",
+		"derived row 1: holds a valid number for " + passed,
+		"the inventory: makes no number of every kind",
+		p.at(canary, p.canary, inCanary(p.zeros, 0)) + ": " + unlistedZeros,
+		p.at(canary, p.canary, inCanary("Born"+"On(", 0)) + ": " + before2094,
+		p.at(canary, p.canary, inCanary("cre", 0)) + ": makes a valid number for a birth date before 2094, which the register assigns numbers for",
+		p.at(canary, p.canary, inCanary("Born"+"On(", 1)) + ": " + before2094,
+		p.at(canary, p.canary, inCanary(marker, 0)) + ": " + noAuthority,
+		p.at(canary, p.canary, inCanary(marker, 1)) + ": " + noAuthority,
+		p.at("docs/link", "x"+p.zeros+"y", 1) + ": " + unlistedZeros,
+		p.at("docs/rrn-"+human(p.main.Value)+".md", "x "+p.zeros+" y\n", 2) + ": " + unlistedZeros,
+		p.place("docs/"+p.zeros+".md") + " (name, byte 5): " + unlistedZeros,
+		p.at(goFile, p.goFile, inGoFile(marker, 1)) + ": " + wrongCount,
+		p.at(goFile, p.goFile, inGoFile(marker, 2)) + ": " + noAuthority,
+		p.at(goFile, p.goFile, inGoFile("\""+goCall+"\"", 0)+1+len("rrn.Create(rrn.")) + ": " + before2094,
+		p.at(goFile, p.goFile, inGoFile(marker, 3)) + ": " + wrongCount,
+	}
+	reported := make([]string, len(found))
+	for i, f := range found {
+		reported[i] = f.place + ": " + f.category
+	}
+	slices.Sort(expected)
+	slices.Sort(reported)
+	if !slices.Equal(expected, reported) {
+		t.Errorf("the scan reports %d findings, and %d are expected", len(reported), len(expected))
+		for i, f := range found {
+			t.Errorf("  finding %d, at a masked place, with a category of %d characters: %s (%d)", i, len(f.category), masked(f.place), len(f.category))
 		}
 	}
-	// The file whose name is the case is named by its place in the list only.
-	nameless := 0
-	for place, category := range byPlace {
-		if strings.HasSuffix(place, " (name, byte 5)") && category == "holds a number-shaped value that the inventory does not list" {
-			nameless++
+
+	// None of it carries text out of a file: no eleven digits in any script,
+	// and none of the planted values and inputs.
+	for i, f := range found {
+		reported := f.place + " " + f.category
+		if shapes := numberShapes(reported); len(shapes) != 0 {
+			t.Errorf("finding %d holds a number-shaped value", i)
 		}
-	}
-	if nameless != 1 {
-		t.Errorf("%d findings name a file by its place in the list for its name, want 1", nameless)
-	}
-	// What else it reports is the inventory, a year later: rows that hold a
-	// valid number for a year before 2094.
-	rows := 0
-	for place, category := range byPlace {
-		switch {
-		case strings.HasPrefix(place, "inventory row ") && category == "is a valid number for a birth date that has passed, which the register assigns numbers for",
-			strings.HasPrefix(place, "derived row ") && category == "holds a valid number for a birth date that has passed, which the register assigns numbers for":
-			rows++
-		case strings.HasPrefix(place, "inventory row ") && category == "is for a date that has passed or an unknown year, and is not kept raw: marked invalid, with a sequence the register never assigns":
-		case strings.HasPrefix(place, "docs/"), strings.HasPrefix(place, "tracked file "):
-		default:
-			t.Errorf("the scan reports %q at %q", category, place)
-		}
-	}
-	if rows == 0 {
-		t.Error("the scan reports no inventory row for a number of a year before 2094")
-	}
-	// None of it carries text out of a file.
-	for _, f := range found {
-		reported := f.place + ": " + f.category
-		for _, secret := range []string{zeros, n.Value, n.Birthday, "Born", "create(", "time.", root} {
+		for name, secret := range map[string]string{
+			"the value that is no number": p.zeros,
+			"the inventory's number":      p.main.Value,
+			"the inventory's birthday":    p.main.Birthday,
+			"a call":                      "Born",
+			"a PHP call":                  "create(",
+			"the path of the copy":        p.root,
+		} {
 			if strings.Contains(reported, secret) {
-				t.Errorf("a finding carries %d characters out of a file: %q", len(secret), f.place)
+				t.Errorf("finding %d holds %s", i, name)
 			}
+		}
+	}
+}
+
+// TestAMarkerHasAuthorityOnlyAsALineComment holds the two ways a marker-like
+// text can appear where it must not excuse anything.
+func TestAMarkerHasAuthorityOnlyAsALineComment(t *testing.T) {
+	marker := markerHead + markerTail
+	for i, c := range []struct{ path, text string }{
+		{"a.go", "var s = \"" + marker + "1 call: x\"\n"},
+		{"a.go", "/* " + marker + "1 call: x */\n"},
+		{"a.go", "// do this " + marker + "1 call: x\n"},
+		{"a.txt", "x " + marker + "1 call: x\n"},
+	} {
+		found := callFindings(c.text, c.path, firstSafeYear)
+		category := ""
+		for _, c := range found {
+			category = c
+		}
+		if len(found) != 1 || category != "bears text that looks like a marker, which has no authority here" {
+			t.Errorf("case %d: %d findings, the first of category %q", i, len(found), category)
 		}
 	}
 }
