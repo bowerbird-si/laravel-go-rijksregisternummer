@@ -55,7 +55,7 @@ Each getter exists on the object and as a helper that takes the 11 digits. Both 
 
 | PHP | Go |
 | --- | --- |
-| `getBirthday()`: `'1983-09-17'` or `null` | `n.Birthday()`: an `rrn.Date` and `true`, or `false`. `Date.String()` gives `"1983-09-17"` |
+| `getBirthday()`: `'2093-09-17'` or `null` | `n.Birthday()`: an `rrn.Date` and `true`, or `false`. `Date.String()` gives `"2093-09-17"` |
 | `getBirthYear()`: `int` or `null` | `n.BirthYear()`: `int, bool` |
 | `getBirthMonth()`: `int` or `null` | `n.BirthMonth()`: `time.Month, bool` |
 | `getBirthDayOfMonth()`: `int` or `null` | `n.BirthDayOfMonth()`: `int, bool` |
@@ -90,13 +90,15 @@ PHP takes the birthday as ISO text. Go takes an `rrn.Birth`:
 
 | PHP | Go |
 | --- | --- |
-| `RijksregisternummerHelper::create('1983-09-17', 997, RijksregisternummerHelper::TYPE_RIJKSREGISTERNUMMER)` | `rrn.Create(rrn.BornOn(1983, time.September, 17), 997, rrn.KindRijksregisternummer)`, then `n.Digits()` |
-| `Rijksregisternummer::create('1983-09-17', 997)` | `rrn.Create(rrn.BornOn(1983, time.September, 17), 997, rrn.KindRijksregisternummer)` |
+| `RijksregisternummerHelper::create('2093-09-17', 3, RijksregisternummerHelper::TYPE_RIJKSREGISTERNUMMER)` | `rrn.Create(rrn.BornOn(2093, time.September, 17), 3, rrn.KindRijksregisternummer)`, then `n.Digits()`: `93091700377` |
+| `Rijksregisternummer::create('2093-09-17', 3)` | `rrn.Create(rrn.BornOn(2093, time.September, 17), 3, rrn.KindRijksregisternummer)` |
 | `create('2096-00-99', 998)` | `rrn.Create(rrn.BornInYear(2096, 99), 998, rrn.KindRijksregisternummer)` |
-| `create('0000-00-37', …)` | `rrn.Create(rrn.BornUnknown(37), …)` |
-| `RijksregisternummerHelper::computeCheckDigits('1983-09-17', 997, 1)`: `'08'` | `rrn.ComputeCheckDigits(rrn.BornOn(1983, time.September, 17), 997, rrn.KindRijksregisternummer)`: `8` |
+| `create('0000-00-DD', …)` | `rrn.Create(rrn.BornUnknown(dayDigits), …)` |
+| `RijksregisternummerHelper::computeCheckDigits('2093-09-17', 3, 1)`: `'77'` | `rrn.ComputeCheckDigits(rrn.BornOn(2093, time.September, 17), 3, rrn.KindRijksregisternummer)`: `77` |
 
 The kind has no default in Go: pass `rrn.KindRijksregisternummer` where PHP's call leaves it out.
+`BornUnknown` takes the two day digits, 0 to 99. This guide gives no complete call with it: the
+register assigns the numbers of an unknown birth year too, so a made-up one can be somebody's.
 `ComputeCheckDigits` returns an `int`; `fmt.Sprintf("%02d", check)` gives PHP's two characters.
 
 ## Where Go is stricter
@@ -107,13 +109,13 @@ The kind has no default in Go: pass `rrn.KindRijksregisternummer` where PHP's ca
 | `isValid("93091700377\n")` | `true` | `ValidDigits` is `false`; `ParseDigits` returns `rrn.ErrInvalidLength` |
 | `format("93091700377\n")` | `'93.09.17-003.77'` | `Format` returns the text unchanged |
 | `new Rijksregisternummer("93091700377\n")` | Keeps the newline in `machineFormat()` | `rrn.ErrInvalidLength` |
-| `create('2004-02-30', 1)` | A number `isValid()` rejects | `rrn.ErrInvalidDate` |
-| `create('1983-09-17', 0)` or `999` | A number `isValid()` rejects | `rrn.ErrSequenceOutOfRange` |
+| `create('2093-02-30', 1)` | A number `isValid()` rejects | `rrn.ErrInvalidDate` |
+| `create('2093-09-17', 0)` or `999` | A number `isValid()` rejects | `rrn.ErrSequenceOutOfRange` |
 | `create('1899-02-30', 998)` | A number `isValid()` rejects: PHP reads the third and fourth character of the year | `rrn.ErrYearOutOfRange` |
 | `create('2199-10-19', 2)` | `99101900254`, the number of 2099-10-19: PHP reads the third and fourth character of the year | `rrn.ErrYearOutOfRange` |
 | `create('not-a-date', 999)` | A number for an unknown birthday | Doesn't compile: the birthday is an `rrn.Birth` |
-| `create('1983-09-17', 997, 3)` | Throws `FallenException` | `rrn.ErrInvalidKind` |
-| `create('1983-09-17', -997)` | Text with a minus sign in it, which is not a number | `rrn.ErrSequenceOutOfRange` |
+| `create('2093-09-17', 3, 3)` | Throws `FallenException` | `rrn.ErrInvalidKind` |
+| `create('2093-09-17', -3)` | Text with a minus sign in it, which is not a number | `rrn.ErrSequenceOutOfRange` |
 
 PHP's object `Rijksregisternummer::create()` throws `UnexpectedValueException` where the helper makes
 something its own `isValid()` rejects, and returns the 2199 number above as it is. Go returns the same

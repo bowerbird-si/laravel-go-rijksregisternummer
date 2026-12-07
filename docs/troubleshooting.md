@@ -6,23 +6,27 @@ Every number on this page is made up and cannot be anybody's today.
 
 ## `rrn.ErrInvalidLength` for a number in the human format
 
-**Symptom.** `ParseDigits` rejects a number written `yy.mm.dd-nnn.cc`, one with spaces between the
-groups, or one with a trailing newline.
+**Symptom.** `ParseDigits` rejects a number written `yy.mm.dd-nnn.cc` or with spaces between the
+groups.
 
-**Cause.** `ParseDigits` wants exactly 11 ASCII digits, as PHP's `isValid()` does.
+**Cause.** `ParseDigits` wants exactly 11 ASCII digits, and counts the separators.
 
-**Fix.** Call `Parse`: it removes dots, dashes and spaces first. For another cleaning, call `Clean`
+**Fix.** Call `Parse`: it removes dots, dashes and spaces first, and nothing else. To remove
+everything that is not an ASCII digit, as PHP's `isValid()` does, call `Clean` with `rrn.NonDigits`
 and then `ParseDigits`.
 
 ## `rrn.ErrInvalidCharacters` for 11 bytes
 
-**Symptom.** `Parse` or `ParseDigits` rejects text that has 11 digits in it.
+**Symptom.** `Parse` or `ParseDigits` returns `rrn.ErrInvalidCharacters` for text that reads as a
+number.
 
-**Cause.** The text is 11 bytes long and one of them is not an ASCII digit: a tab, a slash, a letter,
-or a digit of another script, which takes more than one byte.
+**Cause.** After the cleaning, the text is 11 bytes and one of them is not an ASCII digit: a tab, a
+slash, a letter, or a digit of another script, which takes more than one byte. A trailing newline
+is not this case: `Parse` keeps it on purpose, so the text is 12 bytes and the error is
+`rrn.ErrInvalidLength`.
 
-**Fix.** `Clean` with `rrn.NonDigits` removes everything that is not an ASCII digit. `Parse` itself
-removes only dots, dashes and spaces, as PHP's default does.
+**Fix.** `Clean` with `rrn.NonDigits` removes everything that is not an ASCII digit. Then call
+`ParseDigits`.
 
 ## `rrn.ErrInvalidChecksum` for one wrong digit
 

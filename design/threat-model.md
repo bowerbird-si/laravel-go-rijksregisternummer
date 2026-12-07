@@ -40,10 +40,13 @@ design is shared with laravel-rust-rijksregisternummer, which owns the test fixt
 - **Untrusted input.** `Parse` keeps at most 11 bytes in a fixed buffer and stops at the twelfth; every
   other function checks the length before it reads. No input panics (`fuzz_test.go::FuzzParse`, whose
   corpus runs in `scripts/kit ci`). `Clean` allocates what it keeps, not what it reads.
-- **The repository's numbers.** Every number in every tracked file is listed in the fixtures'
-  `synthetic.json`, and every listed number follows the rule: a valid number has a birth date nobody has
-  yet, or an incomplete one in the 2090s; every other number is one the register never assigns. The
-  check reads the files without the package's parser and prints a place, never a number
+- **The repository's numbers.** Every valid number in every tracked file, and in every file name,
+  is listed in the fixtures' `synthetic.json`, and every listed number follows the rule: a valid
+  number is for a birth year from 2090 to 2099, complete or not; every other is one the register
+  never assigns, for a wrong check digit, a sequence of 000 or 999, a month outside the four bands,
+  or a date that does not exist with a day of 31 or less. No tracked file builds a birthday from a
+  date before 2090, or from an unknown year, outside exceptions that give a reason. The check reads
+  the files without the package's parser and prints a place, never a number
   (`synthetic_test.go::TestNoRealPersonsNumber`).
 - **Supply chain.** The `rrn` package imports the standard library only. `rrnrule` adds
   `go.laravel.com`; `govulncheck` runs in `scripts/kit ci`.
