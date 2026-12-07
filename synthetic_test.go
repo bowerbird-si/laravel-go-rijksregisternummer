@@ -1360,8 +1360,8 @@ var (
 	docBornUnknown = regexp.MustCompile(`\bBornUnknown[ \t\r]*\([ \t\r\n]*(` + goInt + `)[ \t\r]*(?:,[ \t\r\n]*)?\)`)
 	// PHP's create, with a date literal and, when written, a sequence and a
 	// type: the type as the text up to the next comma or parenthesis, an
-	// opening one included. A type that is a call or a bracketed name is cut
-	// there, and so leaves the kind open.
+	// opening one included. A type that is a call, or a name in parentheses, is
+	// cut there, and so leaves the kind open.
 	phpCreateCall = regexp.MustCompile(`\bcreate[ \t\r]*\([ \t\r\n]*['"]([0-9]{4})-([0-9]{2})-([0-9]{2})['"]\s*(?:,\s*(-?[0-9]+))?(?:\s*,\s*([^(),]*))?`)
 )
 
@@ -2701,11 +2701,12 @@ func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 		{"rrn.Born" + "Unknown(,)", ""}, // an empty argument
 		{"rrn.Born" + "On(2093, , 17)", ""},
 		{"rrn.Born" + "On(2093\n, 9, 17)", ""}, // a newline before a comma
-		// A comma inside a comment, a string or a bracket separates nothing.
+		// A comma inside a comment, a string, a brace or a bracket separates nothing.
 		{"rrn.Born" + "On(2093, 9 /* a, b */, 17)", before2094},
 		{"rrn.Born" + "On(2093, 0 /* a, b */, 17)", ""},                     // the month is 0: no number
 		{"rrn.Born" + `On(2093, 9, strings.Index("a,b", "b"))`, before2094}, // a comma inside a string separates nothing
-		{"rrn.Born" + "On(2093, 9, []int{9, 0}[0])", before2094},            // nor one inside a bracket
+		{"rrn.Born" + "On(2093, 9, []int{9, 0}[0])", before2094},            // nor one inside a brace
+		{"rrn.Born" + "On(2093, 9, pick[int, int](17))", before2094},        // nor one inside a bracket
 		// A parenthesis inside a comment or a string is no delimiter: the
 		// list is read as Go reads it.
 		{"rrn.Born" + "On(2093, 9 /* ) */, 17)", before2094},
@@ -2792,7 +2793,8 @@ func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 		// An expression that starts with a number the port refuses is no
 		// number the scan knows, and counts.
 		{"rrn.Born" + "On(2093, 13 + m, 17)", before2094},
-		// A month's name in brackets is no name the scan knows.
+		// A month's name in parentheses, or behind a dot that is not `time.`, is
+		// no name the scan knows.
 		{"rrn.Born" + "On(2093, (time.April), 31)", before2094},
 		{"rrn.Born" + "On(2093, m.April, 31)", before2094}, // a field named April: no name the scan knows
 		{"rrn.Born" + "On(2093, - -13, 17)", ""},           // 13 with two signs: a month outside the calendar
