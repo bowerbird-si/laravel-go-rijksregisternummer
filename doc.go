@@ -15,9 +15,11 @@
 // contains the input. String, GoString, Format and LogValue give
 // xx.xx.xx-xxx.xx for a number, and "" for the zero value, so fmt prints that
 // for a nonzero Number with every verb it hands to the type, and log/slog's
-// built-in handlers log it for a nonzero Number given as an attribute. The
-// docs of Format and LogValue say where each stops. HumanFormat and Digits
-// give the number, and MarshalText writes it.
+// built-in handlers log it for a nonzero Number given as an attribute. What
+// fmt and slog write where they do not call those methods is not promised:
+// the repository's security guide, docs/security.md, says to pass n.String()
+// at a boundary the application does not control. HumanFormat and Digits give
+// the number, and MarshalText writes it.
 //
 // Community package, not affiliated with Laravel.
 package rrn

@@ -63,12 +63,14 @@ var (
 // write into the variable they are called on: don't run them on one variable
 // from two goroutines at once.
 //
-// A Number is personal data. String, GoString and Format give
-// xx.xx.xx-xxx.xx for a number and "" for the zero value, so fmt prints that
-// for a Number with every verb it hands to the type, and log/slog's built-in
-// handlers log the same for a Number given as an attribute. Where fmt prints
-// the raw bytes instead, and what a log handler may write, Format and LogValue
-// say. HumanFormat and Digits give the number, and MarshalText writes it.
+// A Number is personal data. Its printing methods never give the number:
+// String, GoString, Format and LogValue return xx.xx.xx-xxx.xx for a number
+// and "" for the zero value, so fmt prints that for a Number with every verb
+// it hands to the type, and log/slog's built-in handlers log the same for a
+// Number given as an attribute. What fmt and slog write where they do not
+// call those methods is not promised: pass n.String() to a boundary you do
+// not control. HumanFormat and Digits give the number, and MarshalText writes
+// it.
 type Number struct {
 	digits [11]byte
 }
@@ -162,8 +164,8 @@ const redacted = "xx.xx.xx-xxx.xx"
 
 // String returns xx.xx.xx-xxx.xx for a number and "" for the zero value. It
 // never returns the digits, so a Number printed or logged as it is does not
-// give away a person's number. A value that holds a Number, and a diagnostic
-// of fmt, are printed as fmt prints them: see Format. HumanFormat has the
+// give away a person's number. A value that holds a Number is printed as fmt
+// prints it, which can show the number: see Format. HumanFormat has the
 // number. Format and LogValue give the same.
 //
 // PHP's __toString and humanFormat return the number; String differs on purpose.
@@ -182,39 +184,13 @@ func (n Number) GoString() string {
 // Format makes every verb fmt hands to the type print what String prints, so
 // %d, %c, %x and the others give no digit either.
 //
-// fmt hands a verb to the type for a Number as the operand, through a pointer
-// to a Number, and in an exported field, also of a struct in one, and so on,
-// as long as no unexported field that is not an embedded struct is on the
-// way. It keeps three verbs for itself. %T gives the type's name only. %p
-// gives the address of a pointer, a slice, a map, a channel, a function or an
-// unsafe pointer; for any other value it writes a diagnostic,
-// %!p(type=value), and prints the value as reflection sees it, with no method
-// asked: so %p of a Number shows its bytes, as an array of them, and so does
-// %p of a struct or of an array that holds one. %w is for an error in
-// fmt.Errorf, where it writes what the error prints with %v: what its Format
-// method says if it has one, and else what its Error method says. Anywhere
-// else, in fmt.Sprintf, fmt.Fprintf and fmt.Printf, and in fmt.Errorf for a
-// value that is not an error, %w writes the diagnostic %!w(type=value) and
-// prints the value as reflection sees it, with no method asked: the bytes of
-// a Number, and of any value that holds the Number by value, an error or a
-// pointer to the Number included. A pointer to another value inside a
-// struct, a slice or a map prints as an address there.
-// In a diagnostic fmt asks no method. It asks none either for a Number in an
-// unexported field of a struct that has no method of its own: every verb but
-// %T shows the bytes, %v without a diagnostic, %s as the digits. A String
-// method on that struct covers %v, %s and %+v. And it asks none behind an
-// unexported field that is not an embedded struct, so an exported Number
-// there prints as bytes. The last place is a verb for basic types, such as
-// %s, given to a pointer inside a struct, a slice or a map that points to
-// another value than a Number: fmt writes a diagnostic, %!s(*T=value), and
-// prints the value again as reflection sees it, bytes of a Number behind the
-// pointer included. With %v the same value shows addresses only.
-// An error without a Format method prints what its Error method says with
-// %v, %s, %+v, %x, %X and %q, and with %w in fmt.Errorf; its other verbs print
-// the error as reflection sees it.
-//
-// When the format string is not under your control, pass n.String(): no verb
-// gets behind a string.
+// This is the package's one promise about printing. Where fmt does not call
+// this method, for a verb it keeps for itself such as %p, or for a value
+// that holds the Number in a way it prints without asking a method, it
+// writes what it writes. When the format string is not under your control,
+// pass n.String(): no verb gets behind a string. The repository's security
+// guide, docs/security.md, says the same, and redaction_test.go pins how fmt
+// treats a Number today.
 func (n Number) Format(f fmt.State, _ rune) {
 	_, _ = io.WriteString(f, n.String())
 }
@@ -225,20 +201,11 @@ func (n Number) Format(f fmt.State, _ rune) {
 // MarshalText and write the number.
 //
 // slog calls it for a Number given as an attribute's value, a pointer
-// included. What a handler writes is the handler's decision, made before or
-// after it resolves attributes: the built-in handlers write the string, and a
-// handler of your own may write anything, so pass n.String() to one you do not
-// control. Any other value that holds a Number is logged as slog logs that
-// value. The text handler writes the text of a TextAppender or a
-// TextMarshaler, a byte slice as text, an error's message, and any other
-// value as fmt prints it with %+v: so it prints the Number in an exported
-// field of an ordinary struct redacted, and the bytes of one in an unexported
-// field. The JSON handler marshals any other value as encoding/json does: an
-// error's message, unless the error has a MarshalJSON method, and otherwise
-// what its fields and methods say. So it writes the number of a Number in an
-// exported field of an ordinary struct, also behind a pointer to the struct,
-// and leaves an unexported field out. Log such a value by its fields, or give
-// it a LogValue method of its own.
+// included. Any other value that holds a Number is logged as slog logs that
+// value, and the built-in JSON handler writes the number of an exported
+// field. Log such a value by its fields, or give it a LogValue method of its
+// own. What a handler of your own writes is its decision: pass n.String() to
+// one you do not control.
 func (n Number) LogValue() slog.Value {
 	return slog.StringValue(n.String())
 }

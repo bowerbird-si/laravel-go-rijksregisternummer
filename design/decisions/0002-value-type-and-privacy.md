@@ -26,28 +26,13 @@ gender. A number that ends up in a log, an error report or a panic message is a 
   the type, and `slog`'s built-in handlers log it for a nonzero `Number` given as an attribute.
   `HumanFormat` (`yy.mm.dd-nnn.cc`) and `Digits` give the number to code that asks for it. (The
   first release audit found that `%d` and `%c` printed the digits and that both `slog` handlers
-  logged the number. The second found the promise wider than what `fmt` keeps, so the next bullet
-  says where it stops.)
-- `fmt` prints the raw bytes where it does not call `Format`: for `%p` of a value that is not a
-  pointer, a slice, a map, a channel, a function or an unsafe pointer, in a diagnostic
-  `%!p(type=value)`; for `%w` outside `fmt.Errorf`, and in `fmt.Errorf` for a value that is not an
-  error, in a diagnostic `%!w(type=value)` that prints the value as reflection sees it; for a verb
-  for basic types given to a pointer inside a struct, a slice or a map, in a diagnostic that
-  prints the whole value again as reflection sees it; for a `Number` in an unexported field of a
-  struct without a method of its own, with every verb but `%T`; and for an exported `Number`
-  behind an unexported field that is not an embedded struct. In a diagnostic `fmt` asks no
-  method. It calls `Format` for a `Number` in an exported field, as long as the way to it has no
-  unexported field that is not an embedded struct. An error prints its `Format` method's text if
-  it has one, and else its `Error` method's, with `%v`, `%s`, `%+v`, `%x`, `%X` and `%q`, and
-  with `%w` in `fmt.Errorf`. A log handler decides what it writes, before or after it resolves
-  attributes; `Resolve`, `String` and `fmt` all give the redacted form. The guide says so, and
-  says to pass `n.String()` where the format string or the handler is not under the application's
-  control. A value that holds a `Number` is logged and marshaled as that value is: `slog`'s text
-  handler writes a `TextMarshaler`'s text, an error's message, and any other value as `fmt`
-  prints it with `%+v`; `slog`'s JSON handler marshals a value as `encoding/json` does, an
-  error's message unless the error has a `MarshalJSON` method, which writes the number through
-  `MarshalText` where the field is exported. Split storage of the digits was considered and not
-  done: a reader who knows the type can put any two arrays together.
+  logged the number; `Format` and `LogValue` close that.) This is the one promise about printing.
+  What `fmt` and `slog` write where they do not call those methods, for a value that holds a
+  `Number` or under a verb `fmt` keeps for itself, is not promised: it can be the number. The
+  guide says to pass `n.String()` at a boundary the application does not control, and to log a
+  value that holds a `Number` by its fields. `redaction_test.go` pins how `fmt` and `slog` treat
+  a `Number`, so that a change in Go is seen and the guide is read again. Split storage of the
+  digits was considered and not done: a reader who knows the type can put any two arrays together.
 - No error message and no panic contains the input. The sentinels have fixed messages, `Scan` names
   the kind of a value it cannot read, never the value (a type's name can carry a struct tag), and
   `MustParse` panics with a fixed prefix and the error's message.
@@ -63,9 +48,10 @@ gender. A number that ends up in a log, an error report or a panic message is a 
 
 - `String` differs from PHP's `__toString()`; `parity.toml` lists it as `diverged`, and the README and
   the migration guide point to `HumanFormat`.
-- A developer who prints a `Number` with `fmt`, or logs it as an attribute, sees `xx.xx.xx-xxx.xx`
-  and has to call `HumanFormat` or `Digits` for the number. That is the point. A value that holds
-  one, and a verb that reaches behind the type, can still print it, as the bullet above says.
+- A developer who prints a nonzero `Number` in the ordinary way with `fmt`, or logs it as an
+  attribute, sees `xx.xx.xx-xxx.xx` and has to call `HumanFormat` or `Digits` for the number.
+  That is the point. A value that holds one, and a verb that reaches behind the type, can still
+  print it, as the bullet above says.
 - JSON and the database still carry the number. The guide says so, and says to store and send it only
   where the application needs it, and to log a struct that holds a `Number` by its fields.
 - Changing what `String`, `Format`, `LogValue`, `MarshalText` or `Value` write is a breaking change.

@@ -90,22 +90,14 @@ validation.
 ## `fmt` prints a `Number`, or a value that holds one, as bytes
 
 **Symptom.** `fmt` prints `%!p(rrn.Number={[56 51 …]})` or `{[56 51 …]}` for a `Number` given to
-`%p` or `%w`, for an error that holds one, or for a struct that holds one.
+`%p`, or for a struct that holds one.
 
-**Cause.** `fmt` calls `Format` with every verb it hands to the type, which is every verb but `%T`,
-`%p` and `%w`. It prints raw bytes in five cases. `%p` of a `Number` writes a diagnostic,
-`%!p(type=value)`. `%w` is for an error in `fmt.Errorf`, where it writes what the error prints
-with `%v`; in `fmt.Sprintf`, and in `fmt.Errorf` for a value that is not an error, it writes the
-diagnostic `%!w(type=value)`, which shows the value as reflection sees it. A `Number` in an
-unexported field of a struct without a method of its own is printed by reflection, as bytes, with
-every verb but `%T`. The same for one behind an unexported field that is not an embedded struct.
-And a verb for basic types, such as `%s`, given to a pointer inside a struct, a slice or a map
-writes a diagnostic that shows the value as reflection sees it.
+**Cause.** `fmt` prints what the package's `String` and `Format` return only where it calls them.
+It does not call them for a verb it keeps for itself, such as `%p`, nor for a value that holds the
+`Number` in a way it prints by reflection.
 
-**Fix.** Use another verb. Give a struct with an unexported `Number` field a `String` method, for
-`%v`, `%s` and `%+v`, or a `Format` method, for every verb but `%p` and `%w`; or log it by its
-fields. Wrap an error with `%w` in `fmt.Errorf` only. When the format string is not under your
-control, pass `n.String()`: no verb gets behind a string.
+**Fix.** Pass `n.String()` when the format string is not under your control: no verb gets behind a
+string. Give a struct that holds a `Number` a `String` method, or log it by its fields.
 
 ## A JSON log line shows the number
 
