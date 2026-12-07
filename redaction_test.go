@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -468,7 +469,17 @@ func TestFmtCallsFormatThenErrorThenString(t *testing.T) {
 			t.Errorf("with %q, a value with a String method alone did not give its String method's text", verb)
 		}
 	}
-	assertRawBytes(t, fmt.Sprintf("%d", stringError{number: n}), n)
+	// %d asks neither method: it prints the field as reflection sees it,
+	// each byte of the digits by its decimal code, and nothing else.
+	digits := n.Digits()
+	codes := make([]string, len(digits))
+	for i := 0; i < len(digits); i++ {
+		codes[i] = strconv.Itoa(int(digits[i]))
+	}
+	printed := strings.FieldsFunc(fmt.Sprintf("%d", stringError{number: n}), func(r rune) bool { return r < '0' || r > '9' })
+	if strings.Join(printed, " ") != strings.Join(codes, " ") {
+		t.Errorf("with %%d, an error with an Error method and a String method did not print its field as the decimal codes of its bytes")
+	}
 }
 
 // TestFmtPrintsRawBytesWhereItCannotReachTheNumber pins how fmt treats a
