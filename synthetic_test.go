@@ -1332,7 +1332,8 @@ var (
 	// The name of a call and its opening parenthesis may have blanks between
 	// them, as Go and PHP read a call that is written so; a comment there is
 	// not read. A call may end with a comma before its closing parenthesis,
-	// as Go allows.
+	// as Go allows: a newline before that parenthesis comes after a comma,
+	// or Go refuses the call.
 	//
 	// In a test file, every call that builds a birthday counts, whatever its
 	// other arguments are, as long as no parenthesis stands among them and
@@ -1347,11 +1348,11 @@ var (
 	// of a month; a comment among the arguments keeps the call from being
 	// read. Prose that names the functions, with a parameter or a variable
 	// in the place of an argument, is not one.
-	testBorn       = regexp.MustCompile(`\bBorn(On|InYear)[ \t]*\(\s*([^()]*?)\s*\)`)
-	testBornUnkown = regexp.MustCompile(`\bBornUnknown[ \t]*\(\s*([^()]*?)\s*\)`)
-	docBornOn      = regexp.MustCompile(`\bBornOn[ \t]*\(\s*(` + goInt + `)\s*,\s*(` + docMonth + `)\s*,\s*(` + goInt + `)\s*(?:,\s*)?\)`)
-	docBornInYear  = regexp.MustCompile(`\bBornInYear[ \t]*\(\s*(` + goInt + `)\s*,\s*(` + goInt + `)\s*(?:,\s*)?\)`)
-	docBornUnknown = regexp.MustCompile(`\bBornUnknown[ \t]*\(\s*(` + goInt + `)\s*(?:,\s*)?\)`)
+	testBorn       = regexp.MustCompile(`\bBorn(On|InYear)[ \t]*\(\s*([^()]*?)[ \t]*\)`)
+	testBornUnkown = regexp.MustCompile(`\bBornUnknown[ \t]*\(\s*([^()]*?)[ \t]*\)`)
+	docBornOn      = regexp.MustCompile(`\bBornOn[ \t]*\(\s*(` + goInt + `)\s*,\s*(` + docMonth + `)\s*,\s*(` + goInt + `)[ \t]*(?:,\s*)?\)`)
+	docBornInYear  = regexp.MustCompile(`\bBornInYear[ \t]*\(\s*(` + goInt + `)\s*,\s*(` + goInt + `)[ \t]*(?:,\s*)?\)`)
+	docBornUnknown = regexp.MustCompile(`\bBornUnknown[ \t]*\(\s*(` + goInt + `)[ \t]*(?:,\s*)?\)`)
 	// PHP's create, with a date literal and, when written, a sequence and a
 	// type: the type as the text up to the next comma or parenthesis, an
 	// opening one included. A type that is a call or a bracketed name is cut
@@ -2509,6 +2510,11 @@ func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 		{"rrn.Born" + "On(2093, 0, 18,)", ""},          // and one it refuses: the month
 		{"rrn.Born" + "InYear(2093, 0x63,)", before2094},
 		{"rrn.Born" + "Unknown(0143,)", unknown},
+		// A newline after the last argument: a call with a comma before it,
+		// and no call without one.
+		{"rrn.Born" + "On(2093, 11, 18,\n)", before2094},
+		{"rrn.Born" + "On(2093, 11, 18\n)", ""},
+		{"rrn.Born" + "Unknown(0143,\n)", unknown},
 		{"rrn.Born" + "On(2093, 11, 18, 5)", ""}, // four arguments: no call
 		// A sign is no part of a guide's literal.
 		{"rrn.Born" + "On(+2093, 11, 18)", ""},
@@ -2626,6 +2632,12 @@ func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 		// follows is not read, and counts.
 		{"rrn.Born" + "On(2093, 9 /* ) */, 17)", before2094},
 		{"rrn.Born" + "On(2093, /* ) */ 0, 17)", before2094},
+		// A newline after the last argument: a call with a comma before it,
+		// and no call without one, nor with a line comment before it.
+		{"rrn.Born" + "On(2093, 11, 18,\n)", before2094},
+		{"rrn.Born" + "On(2093, 11, 18\n)", ""},
+		{"rrn.Born" + "On(2093, 11, 18 // c\n)", ""},
+		{"rrn.Born" + "On(2093, 11, // c\n18,)", before2094},
 	} {
 		got := birthdayProblems(c.call, true, 2094)
 		gotCategory := ""
