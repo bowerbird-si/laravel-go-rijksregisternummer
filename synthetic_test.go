@@ -816,10 +816,11 @@ var blockVerbs = map[string]bool{"module": true, "godebug": true, "require": tru
 // by golang.org/x/mod/modfile (read.go and rule.go, v0.43.0), and says
 // whether Go accepts the file. A directive is a line, or a line that ends in
 // an opening bracket with the lines up to the one that holds the closing
-// bracket. A file Go refuses has no version field: nothing in it is read as
-// a version. Go refuses a file with a line it cannot read, a directive it
-// does not know or does not accept, a block of another header than the one
-// word of its directive, or a block that never closes.
+// bracket and nothing else. A file Go refuses has no version field: nothing
+// in it is read as a version. Go refuses a file with a line it cannot read,
+// a directive it does not know or does not accept, a block of another header
+// than the one word of its directive, a block that never closes, and one
+// whose line of the closing bracket holds more than the bracket.
 func modVersions(text string) ([]modVersion, bool) {
 	var versions []modVersion
 	refused := func() ([]modVersion, bool) { return nil, false }
@@ -865,7 +866,7 @@ func modVersions(text string) ([]modVersion, bool) {
 			// parseVersion gets dontFixRetract for a retract, which lets any
 			// string through: the version need not be a semantic version.
 			switch {
-			case len(args) == 1 && args[0].text != "(" && isModString(args[0]):
+			case len(args) == 1 && args[0].text != "(" && args[0].text != "[" && isModString(args[0]):
 				return args[0:1], true
 			case len(args) == 5 && args[0].text == "[" && args[2].text == "," && args[4].text == "]" && isModString(args[1]) && isModString(args[3]):
 				return []modToken{args[1], args[3]}, true
@@ -911,7 +912,10 @@ func modVersions(text string) ([]modVersion, bool) {
 				if !ok {
 					return refused()
 				}
-				if len(entry) == 1 && entry[0].text == ")" {
+				if len(entry) > 0 && entry[0].text == ")" {
+					if len(entry) != 1 {
+						return refused()
+					}
 					break
 				}
 				if len(entry) > 0 {
@@ -1875,6 +1879,10 @@ func TestTheScanLeavesModuleTimesAlone(t *testing.T) {
 		"require example.com/x \"" + next,
 		"require (\n\texample.com/x " + next + "\n",
 		"require (\n\texample.com/x " + next + "\n) extra",
+		// A retract whose interval has no version in it, and a line of a block
+		// that starts with the closing bracket and holds more: Go refuses both.
+		"retract [",
+		"require (\n) " + next + "\n",
 		// No pseudo-version by Go's rule, or no time.
 		"require example.com/x v0.1.2-" + stamp + "-abcdefabcdef",
 		"require example.com/x " + strings.Replace(next, stamp, "21001301"+"000000", 1),
