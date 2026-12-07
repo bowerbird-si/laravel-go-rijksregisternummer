@@ -57,8 +57,8 @@ return zero values and `false`. Values compare with `==`.
 
 ## A number is personal data
 
-A register number identifies a person. Printed or logged as it is, a `Number` gives no digit unless
-you ask for it:
+A register number identifies a person. Formatted in the ordinary way with `fmt`, or logged as the
+value of an attribute by a built-in `slog` handler, a `Number` gives no digit unless you ask for it:
 
 ```go
 n := rrn.MustParse("93091700377")

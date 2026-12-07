@@ -1,4 +1,4 @@
-# 2. One value type that keeps the number out of logs
+# 2. One value type whose printing methods never give the number
 
 Date: 2026-12-05
 
@@ -9,8 +9,7 @@ returns the number. Go needs a value that cannot hold an invalid number, and has
 of its text interfaces writes:
 
 - `String`, `GoString` and `Format`: `fmt` asks `Format` for every verb it hands to the type, and
-  reaches `GoString` by no path while it is there, so every logger and error message that formats a
-  value gets what they return;
+  reaches `GoString` by no path while it is there;
 - `MarshalText` for JSON and form data;
 - `driver.Valuer` for the database.
 
