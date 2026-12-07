@@ -64,12 +64,14 @@ import (
 //     with "// privacy-scan: makes no number", gives the number of calls it
 //     excuses and the reason. The marker counts only as a comment of the Go
 //     code, not as text in a string, and its count must be the number of calls
-//     on its line. In a file that is not Go it has no authority. In a test
-//     file every call counts. In any other file, a guide or the README, a Go
-//     call counts when all its arguments are literals, and PHP's create counts
-//     with a date literal: what it flags there is judged from the inputs, as
-//     PHP would read them and by the owner's rule, with the kind the call
-//     writes or PHP's default, without a number being worked out.
+//     on its line. In a file that is not Go it has no authority, and the
+//     text a symbolic link points to is not Go code, whatever the link's
+//     name. In a test file every call counts. In any other file, a guide or
+//     the README, a Go call counts when all its arguments are literals, and
+//     PHP's create counts with a date literal: what it flags there is judged
+//     from the inputs, as PHP would read them and by the owner's rule, with
+//     the kind the call writes or PHP's default, without a number being
+//     worked out.
 //
 // A number-shaped value is 11 digits in a row, the yy.mm.dd-nnn.cc form, or,
 // inside a longer run, 11 digits with the check digits the format computes;
@@ -183,7 +185,7 @@ func scanRepository(t *testing.T, root string, firstSafe int) []finding {
 			line, column := lineColumn(text, offset)
 			add(fmt.Sprintf("%s:%d:%d", file, line, column), category)
 		}
-		for offset, category := range callFindings(text, path, firstSafe) {
+		for offset, category := range callFindings(text, path, kind == trackedRegular, firstSafe) {
 			line, column := lineColumn(text, offset)
 			add(fmt.Sprintf("%s:%d:%d", file, line, column), category)
 		}
@@ -1577,23 +1579,26 @@ func (g goTokens) inString(at int) bool {
 // forbids, and where a marker in it has no authority or excuses another
 // number of calls than its line holds. A marker has authority only as a line
 // comment of Go code, and it excuses no call that is written in a string.
-func callFindings(text, path string, firstSafe int) map[int]string {
+// Go code is a tracked regular file whose name ends in .go: the text a
+// symbolic link points to is read as a guide's, whatever the link's name.
+func callFindings(text, path string, regular bool, firstSafe int) map[int]string {
 	found := map[int]string{}
+	goFile := regular && strings.HasSuffix(path, ".go")
 	matches := noNumberMarker.FindAllStringSubmatchIndex(text, -1)
 	var tokens goTokens
-	if strings.HasSuffix(path, ".go") {
+	if goFile {
 		tokens = scanGo(text)
 	}
 	authorised := map[int]int{} // where each authorised marker starts, and the count it claims
 	for _, m := range matches {
-		if strings.HasSuffix(path, ".go") && tokens.lineComment(m[0]) {
+		if goFile && tokens.lineComment(m[0]) {
 			authorised[m[0]] = atoi(text[m[2]:m[3]])
 		} else {
 			found[m[0]] = "bears text that looks like a marker, which has no authority here"
 		}
 	}
 	excused := map[int]int{}
-	for offset, problem := range birthdayProblems(text, strings.HasSuffix(path, "_test.go"), firstSafe) {
+	for offset, problem := range birthdayProblems(text, goFile && strings.HasSuffix(path, "_test.go"), firstSafe) {
 		marker := markerAfter(text, matches, offset)
 		if _, ok := authorised[marker]; ok && !tokens.inString(offset) {
 			excused[marker]++
@@ -2135,7 +2140,7 @@ func TestTheScanDecidesLikeTheOwner(t *testing.T) {
 	series := "a number of the series for an unknown birth year, which the register assigns"
 	for day := 0; day < 100; day++ {
 		if got := phpCategory(fmt.Sprintf("0000-00-%02d", day), nil, 1, firstSafeYear); got != series {
-			t.Errorf("a birthday of an unknown year and day digits %d, with a sequence PHP picks, gives %q, and not the series", day, got)
+			t.Errorf("a birthday of an unknown year and day digits %d, with a sequence PHP picks, is not named the series", day)
 		}
 	}
 	// The boundaries, with the inventory's own date and with dates of the
@@ -2169,7 +2174,7 @@ func TestTheScanDecidesLikeTheOwner(t *testing.T) {
 		{"2199-10-19", at(2), main.Type, firstSafeYear, ""},
 	} {
 		if got := phpCategory(c.birthday, c.sequence, c.kind, c.firstSafe); got != c.want {
-			t.Errorf("boundary case %d: the inputs make %q, want %q", i, got, c.want)
+			t.Errorf("boundary case %d: the inputs are not named as they should be", i)
 		}
 	}
 }
@@ -2206,7 +2211,7 @@ func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 	if category != before2094 || call != "Born"+"On(2093, time.September, 17)" || found[len(quiet[2])+1].call != "create("+strconv.Quote(main.Birthday)+", "+strconv.Itoa(main.Sequence) {
 		t.Errorf("the scan reports %d calls a year later, want the Go call and the PHP call, with their categories", len(found))
 	}
-	for _, c := range []struct{ call, want string }{
+	for i, c := range []struct{ call, want string }{
 		{"rrn.Create(rrn.Born" + "On(2093, time.September, 17), 3, rrn.KindRijksregisternummer)", before2094},
 		{"rrn.Create(rrn.Born" + "InYear(2093, 99), 3, rrn.KindRijksregisternummer)", before2094},
 		// A birth expression alone: no sequence, so no recipe.
@@ -2234,7 +2239,7 @@ func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 			gotCategory = problem.category
 		}
 		if (len(got) == 1) != (c.want != "") || gotCategory != c.want {
-			t.Errorf("in a guide, a call of %d characters is reported with %q, want %q", len(c.call), gotCategory, c.want)
+			t.Errorf("in a guide, call %d is not reported as it should be", i)
 		}
 	}
 	// In a test file, a call with variables counts too.
@@ -2260,7 +2265,7 @@ func TestTheScanSeesTheCallsThatMakeANumber(t *testing.T) {
 			gotCategory = problem.category
 		}
 		if (len(got) == 1) != (c.want != "") || gotCategory != c.want {
-			t.Errorf("in a test file, call %d is reported with %q, want %q", i, gotCategory, c.want)
+			t.Errorf("in a test file, call %d is not reported as it should be", i)
 		}
 	}
 	// Prose that names the functions is not a call: the quiet file's first two
@@ -2297,6 +2302,7 @@ type planted struct {
 	goFile  string // the text of zz.go
 	shaped  string // a time of a pseudo-version with a number-shaped value in it
 	modLink string // the text of the symbolic link named go.mod
+	goLink  string // the text of the symbolic link named zz_link.go
 }
 
 // place gives how the scan names a tracked file: by its number in the list,
@@ -2439,6 +2445,13 @@ func plantRepository(t *testing.T) planted {
 		t.Fatalf("a symbolic link of the copy cannot be made: %s", errKind(err))
 	}
 	p.files = append(p.files, "docs/go.mod")
+	// The text of a symbolic link named as Go code is no Go code: its marker
+	// has no authority, and the call of its line counts as a guide's.
+	p.goLink = goCall + " " + marker + "1 call: planted, a link is no Go code"
+	if err := os.Symlink(p.goLink, filepath.Join(root, "zz_link.go")); err != nil {
+		t.Fatalf("a symbolic link of the copy cannot be made: %s", errKind(err))
+	}
+	p.files = append(p.files, "zz_link.go")
 	slices.Sort(p.files)
 	for _, args := range [][]string{{"init", "-q"}, {"add", "-A"}} {
 		if err := exec.Command("git", append([]string{"-C", root}, args...)...).Run(); err != nil {
@@ -2499,6 +2512,8 @@ func TestTheScanReportsAPlaceAndACategoryOnly(t *testing.T) {
 		p.place("docs/"+p.zeros+".md") + " (name, byte 5): " + unlistedZeros,
 		p.at(goFile, p.goFile, inGoFile(marker, 1)) + ": " + wrongCount,
 		p.at(goFile, p.goFile, inGoFile(marker, 2)) + ": " + noAuthority,
+		p.at("zz_link.go", p.goLink, strings.Index(p.goLink, "Born"+"On(")) + ": " + before2094,
+		p.at("zz_link.go", p.goLink, strings.Index(p.goLink, marker)) + ": " + noAuthority,
 		p.at(goFile, p.goFile, inGoFile("\""+goCall+"\"", 0)+1+len("rrn.Create(rrn.")) + ": " + before2094,
 		p.at(goFile, p.goFile, inGoFile(marker, 3)) + ": " + wrongCount,
 	}
@@ -2537,24 +2552,44 @@ func TestTheScanReportsAPlaceAndACategoryOnly(t *testing.T) {
 	}
 }
 
-// TestAMarkerHasAuthorityOnlyAsALineComment holds the two ways a marker-like
-// text can appear where it must not excuse anything.
+// TestAMarkerHasAuthorityOnlyAsALineComment holds the ways a marker-like
+// text must not excuse anything: not as a string, not in a comment between
+// stars, not after other words in a line comment, not in a file that is not
+// Go, and not in the text a symbolic link points to, whatever the link's
+// name. There the call of its line is reported too.
 func TestAMarkerHasAuthorityOnlyAsALineComment(t *testing.T) {
 	marker := markerHead + markerTail
-	for i, c := range []struct{ path, text string }{
-		{"a.go", "var s = \"" + marker + "1 call: x\"\n"},
-		{"a.go", "/* " + marker + "1 call: x */\n"},
-		{"a.go", "// do this " + marker + "1 call: x\n"},
-		{"a.txt", "x " + marker + "1 call: x\n"},
+	const noAuthority = "bears text that looks like a marker, which has no authority here"
+	for i, c := range []struct {
+		path    string
+		regular bool
+		text    string
+	}{
+		{"a.go", true, "var s = \"" + marker + "1 call: x\"\n"},
+		{"a.go", true, "/* " + marker + "1 call: x */\n"},
+		{"a.go", true, "// do this " + marker + "1 call: x\n"},
+		{"a.txt", true, "x " + marker + "1 call: x\n"},
+		{"a.go", false, "x " + marker + "1 call: x\n"},
 	} {
-		found := callFindings(c.text, c.path, firstSafeYear)
-		category := ""
-		for _, c := range found {
-			category = c
+		found := callFindings(c.text, c.path, c.regular, firstSafeYear)
+		if len(found) != 1 || !slices.Contains(slices.Collect(maps.Values(found)), noAuthority) {
+			t.Errorf("case %d: %d findings, where one of a fixed category was looked for", i, len(found))
 		}
-		if len(found) != 1 || category != "bears text that looks like a marker, which has no authority here" {
-			t.Errorf("case %d: %d findings, the first of category %q", i, len(found), category)
-		}
+	}
+	// The text of a symbolic link named as Go code is no Go code: its marker
+	// has no authority, and the call of its line is reported as a guide's.
+	goCall := "rrn.Create(rrn.Born" + "On(2093, time.September, 17), 3, rrn.KindRijksregisternummer)"
+	text := "var _ = " + goCall + " " + marker + "1 call: planted, a link is no Go code\n"
+	want := []string{noAuthority, "is a birthday built from a date before 2094, which the register assigns numbers for"}
+	slices.Sort(want)
+	got := slices.Collect(maps.Values(callFindings(text, "zz_link.go", false, 2094)))
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		t.Errorf("for the text of a link named as Go code: the scan reports %d findings, and wants the call and the marker", len(got))
+	}
+	// The same line in a regular Go file is excused.
+	if found := callFindings(text, "zz.go", true, 2094); len(found) != 0 {
+		t.Errorf("for a regular Go file: the scan reports %d findings, and wants none", len(found))
 	}
 }
 
@@ -2576,7 +2611,7 @@ func TestTheScanReadsAStringToItsEnd(t *testing.T) {
 	slices.Sort(want)
 	for name, ending := range map[string]string{"LF": "\n", "CRLF": "\r\n"} {
 		text := "var s = `" + strings.Repeat("nothing to see here"+ending, 120) + goCall + "` " + marker + "1 call: planted, the line holds none\n"
-		found := callFindings(text, "zz.go", 2094)
+		found := callFindings(text, "zz.go", true, 2094)
 		got := []string{}
 		for _, category := range found {
 			got = append(got, category)
@@ -2589,7 +2624,7 @@ func TestTheScanReadsAStringToItsEnd(t *testing.T) {
 	// The string of the first line is not terminated. The call of the second
 	// line is in code, and the marker of that line excuses it: no finding.
 	text := "var s = \"not terminated\nvar _ = " + goCall + " " + marker + "1 call: planted, the line holds one\n"
-	if got := callFindings(text, "zz.go", 2094); len(got) != 0 {
+	if got := callFindings(text, "zz.go", true, 2094); len(got) != 0 {
 		t.Errorf("after an interpreted string that is not terminated: the scan reports %d findings, and wants none", len(got))
 	}
 }
