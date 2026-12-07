@@ -1832,12 +1832,13 @@ func argumentTokens(text string) []string {
 
 // callList is the argument list of a Go call, as Go's scanner reads it.
 type callList struct {
-	// args holds the arguments, split at the commas that separate them, and
-	// not at a comma inside a comment, a string, a bracket or a brace. A
-	// comma after the last argument is dropped.
+	// args holds the segments between the commas that stand among the
+	// arguments, and not a comma inside a comment, a string, a bracket or a
+	// brace: one for each argument and, after the comma Go allows after the
+	// last argument, one more, which finish drops when it holds no token.
 	args []string
-	// written says, for each argument, whether it holds a token, comments
-	// left out: an argument without one is missing.
+	// written says, for each segment, whether it holds a token, comments
+	// left out: one that is left without a token is an argument missing.
 	written []bool
 	// refused says Go refuses the list for what its scanner sees: a token it
 	// does not read, a semicolon between the arguments, the operators ++ and
@@ -1879,14 +1880,17 @@ func readCall(source string, at int) (list callList, end int, ok bool) {
 	s.Init(file, []byte(source[at:]), func(token.Position, string) { list.refused = true }, 0)
 	_, first, _ := s.Scan()
 	open := []token.Token{first} // the delimiters not closed, the call's parenthesis first
-	held, start := false, 1      // whether the argument being read holds a token, and where it starts
+	held, start := false, 1      // whether the segment being read holds a token, and where it starts
 	for {
 		pos, tok, _ := s.Scan()
 		switch {
 		case tok == token.EOF:
 			return list, 0, false
 		case tok == token.COMMA && len(open) == 1:
-			// A comma that separates two arguments of the call.
+			// A comma among the arguments of a call, outside every
+			// parenthesis, bracket and brace of an argument, ends the segment
+			// before it and starts the next: the comma Go allows after the
+			// last argument too.
 			sep := at + file.Offset(pos)
 			list.args, list.written = append(list.args, source[at+start:sep]), append(list.written, held)
 			held, start = false, sep+1-at
