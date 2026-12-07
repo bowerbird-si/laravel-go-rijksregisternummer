@@ -39,11 +39,12 @@ tests that hold each control, is in [`design/threat-model.md`](../design/threat-
   `json.Number`. Their default messages name the field only.
 - **It checks its own numbers.** Every number in this repository is made up. Each is listed in the
   test fixtures' inventory, `testdata/conformance/synthetic.json`, or is one the register never
-  assigns, by the fixtures owner's rule; every number with right check digits is for a birth year
-  from 2090 to 2099, which nobody is born in yet. A test fails when a tracked file, a file name or
-  the text of a symbolic link holds a number-shaped value that is neither, and when a file builds
-  a number from a date that has passed or from an unknown year. The scan is a backstop, not a
-  proof: it reads text, and it is reviewed before the first of those birth years.
+  assigns, by the fixtures owner's rule. A number of the inventory is for a birth year from 2090
+  to 2099, which nobody is born in yet, or is one the register never assigns by that rule. A test
+  fails when a tracked file, a file name or the text of a symbolic link holds a number-shaped
+  value that is neither, and when a file builds a number from a date that has passed or from an
+  unknown year. The scan is a backstop, not a proof: it reads text, and it is reviewed before
+  2090.
 
 ## What the application must still do
 
@@ -53,7 +54,7 @@ tests that hold each control, is in [`design/threat-model.md`](../design/threat-
   field. Pass `n.String()` to a boundary you don't control: it is a string already, and nothing is
   done to it. Log a value that holds a `Number` by its fields, or give its type a `LogValue`
   method. `redaction_test.go` pins how `fmt` and `slog` treat a `Number` today; the package
-  promises only what its own methods return.
+  promises only what its own printing methods return.
 - **A response or a column.** `MarshalText` writes the human form and `Value` the digits. A `Number`
   in a response is sent on purpose; one in a column is kept. Send and store it only where the
   application needs it, and for as long as it needs it.

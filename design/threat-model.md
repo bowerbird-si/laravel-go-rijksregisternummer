@@ -55,15 +55,15 @@ design is shared with laravel-rust-rijksregisternummer, which owns the test fixt
   value in every tracked file, in every file name and in the text of every symbolic link is
   either listed in the fixtures' `synthetic.json`, as PHP's `create` makes it from made-up
   inputs or as a named rule derives it, or one the register never assigns by the fixtures
-  owner's rule, which the Go scan applies with arithmetic of its own; a number with right check
-  digits is for a year from 2090 on, which nobody is born in yet. No tracked file builds a
+  owner's rule, which the Go scan applies with arithmetic of its own. Each number of the
+  inventory is for a year from 2090 on, which nobody is born in yet, or is one that rule never
+  assigns: the first check of the scan holds the inventory to it. No tracked file builds a
   number from a date that has passed or from an unknown year, outside a line of Go code whose
   line comment says it makes no number. The scan is a backstop, not a proof: it reads the files
   as text and names a finding by the file's number in git's list, the line and the byte, never
   by what it found (`synthetic_test.go::TestNoRealPersonsNumber`; the tests at the end of that
   file check the scan itself). It does not find a number split across lines, built at run time,
-  or encoded in a way it does not decode, and it is reviewed before the first of those birth
-  years.
+  or encoded in a way it does not decode, and it is reviewed before 2090.
 - **Supply chain.** The `rrn` package imports the standard library only. `rrnrule` adds
   `go.laravel.com`; `govulncheck` runs in `scripts/kit ci`.
 

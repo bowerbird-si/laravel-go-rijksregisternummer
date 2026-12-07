@@ -14,7 +14,7 @@ import (
 	"github.com/bowerbird-si/laravel-go-rijksregisternummer"
 )
 
-// The package promises one thing about printing: its own methods never give
+// The package promises one thing about printing: its own printing methods never
 // the number. String, GoString, Format and LogValue return xx.xx.xx-xxx.xx for
 // a number, so fmt prints that for a Number with every verb it hands to the
 // type, and slog's built-in handlers log it for a Number given as an

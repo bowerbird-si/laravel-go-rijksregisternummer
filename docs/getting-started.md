@@ -75,12 +75,13 @@ fmt.Println(n.Digits())      // 93091700377
 - No error message and no panic of the package contains the input. `MustParse` panics with a
   fixed prefix and the error's message.
 
-The package promises one thing about printing: its own methods never give the number. Where `fmt`
-or `slog` does not call them, it writes what it writes. For a value that holds a `Number`, JSON
-of an enclosing struct, `slog`'s JSON handler for one, and a verb `fmt` keeps for itself, such as
-`%p`, can print the number. When the format string or the handler is not under your control, pass
-`n.String()`: no verb gets behind a string. Log a value that holds a `Number` by its fields, or
-give it a `LogValue` method. [Security and privacy](security.md) says more.
+The package promises one thing about printing: the four methods above never give the number.
+`MarshalText` is the method that writes it, for JSON. Where `fmt` or `slog` does not call those
+four, it writes what it writes. For a value that holds a `Number`, JSON of an enclosing struct,
+`slog`'s JSON handler for one, and a verb `fmt` keeps for itself, such as `%p`, can print the
+number. When the format string or the handler is not under your control, pass `n.String()`: no
+verb gets behind a string. Log a value that holds a `Number` by its fields, or give it a
+`LogValue` method. [Security and privacy](security.md) says more.
 
 ## Parse and check
 

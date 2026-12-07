@@ -27,17 +27,17 @@ import (
 // So every number in the repository follows one rule, shared with the Rust
 // port that owns the fixtures:
 //
-//   - every valid number is for a birth date that has not happened yet: a
-//     year from 2090 to 2099, complete or not. The sequence plays no part.
-//     That is a guarantee for a time, not for good: review it before 2090.
+//   - every number PHP's isValid accepts is for a birth date that has not
+//     happened yet: a year from 2090 to 2099, complete or not. That is a
+//     guarantee for a time, not for good: review it before 2090.
 //   - every other number-shaped value is one the register never assigns, by
 //     the owner's rule, which this file applies with arithmetic of its own:
 //     its check digits are wrong on both bases, its sequence is 000 or 999,
 //     or every reading of it that has right check digits is for a calendar
 //     date that does not exist, with a month of 1 to 12 and a day of 31 or
-//     less. Nothing else is relied on: not a month outside the four bands,
-//     and not a day of 0 or above 31, which the register issues to a person
-//     whose birth date is unknown.
+//     less, or for a year from 2090 on. Nothing else is relied on: not a
+//     month outside the four bands, and not a day of 0 or above 31, which
+//     the register issues to a person whose birth date is unknown.
 //   - every number-shaped value in the repository is in the inventory,
 //     testdata/conformance/synthetic.json: a number PHP's create made of
 //     made-up inputs, or a value derived from one.
