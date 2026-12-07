@@ -375,6 +375,14 @@ func TestEachPrintingMethodNeverGivesTheNumber(t *testing.T) {
 	if got, err := zero.AppendText(nil); err != nil || len(got) != 0 {
 		t.Error("AppendText of the zero value is not empty")
 	}
+	// AppendText appends to what it is given: that stays as it is, before
+	// the human form of a number, and alone for the zero value.
+	if got, err := n.AppendText([]byte("x")); err != nil || string(got) != "x"+n.HumanFormat() {
+		t.Error("AppendText of a number does not append the human form to what it is given")
+	}
+	if got, err := zero.AppendText([]byte("x")); err != nil || string(got) != "x" {
+		t.Error("AppendText of the zero value does not leave what it is given as it is")
+	}
 }
 
 // holdsError is an error that holds a Number and says nothing of it.
