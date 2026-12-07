@@ -81,7 +81,7 @@ Follows [setbased/rijksregisternummer](https://github.com/SetBased/php-rijksregi
 
 | Parity level | Abilities | Covered | Diverged | Planned | PHP fixtures | Last verified |
 | --- | --- | --- | --- | --- | --- | --- |
-| full | 44 | 37 | 7 | 0 | 185 | 2026-12-05 |
+| full | 44 | 37 | 7 | 0 | 185 | 2026-12-07 |
 
 Every ability is listed in [`parity.toml`](parity.toml), with the tests that cover it or the reason it differs.
 <!-- /kit:parity -->

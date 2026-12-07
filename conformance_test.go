@@ -5,7 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strconv"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -100,19 +100,17 @@ var divergences = map[string]divergence{
 	"format-trailing-newline":    {reason: "Go returns the text unchanged"},
 	"construct-trailing-newline": {reason: "Go rejects the text"},
 	// rrn.helper.create.invalid_input and rrn.object.create.invalid_input.
-	"create-invalid-date-feb-30":            {reason: "Go returns ErrInvalidDate"},
-	"create-invalid-date-feb-29":            {reason: "Go returns ErrInvalidDate"},
-	"create-invalid-date-april-31":          {reason: "Go returns ErrInvalidDate"},
-	"create-sequence-zero":                  {reason: "Go returns ErrSequenceOutOfRange"},
-	"create-sequence-999":                   {reason: "Go returns ErrSequenceOutOfRange"},
-	"create-sequence-negative":              {reason: "Go returns ErrSequenceOutOfRange"},
-	"create-sequence-minus-one":             {reason: "Go returns ErrSequenceOutOfRange"},
-	"create-sequence-1000":                  {reason: "Go returns ErrSequenceOutOfRange"},
-	"create-unknown-year-sequence-999":      {reason: "Go returns ErrSequenceOutOfRange"},
-	"create-unknown-year-1900-sequence-999": {reason: "Go returns ErrSequenceOutOfRange: PHP makes a number of the 1900 base for an unknown year"},
-	"create-invalid-month-13":               {reason: "Go returns ErrInvalidDate"},
-	"create-birthday-garbage":               {reason: "Go has no garbage birthday: the zero Birth is ErrInvalidDate"},
-	"create-birthday-empty":                 {reason: "Go has no empty birthday: the zero Birth is ErrInvalidDate"},
+	"create-invalid-date-feb-30":   {reason: "Go returns ErrInvalidDate"},
+	"create-invalid-date-feb-29":   {reason: "Go returns ErrInvalidDate"},
+	"create-invalid-date-april-31": {reason: "Go returns ErrInvalidDate"},
+	"create-sequence-zero":         {reason: "Go returns ErrSequenceOutOfRange"},
+	"create-sequence-999":          {reason: "Go returns ErrSequenceOutOfRange"},
+	"create-sequence-negative":     {reason: "Go returns ErrSequenceOutOfRange"},
+	"create-sequence-minus-one":    {reason: "Go returns ErrSequenceOutOfRange"},
+	"create-sequence-1000":         {reason: "Go returns ErrSequenceOutOfRange"},
+	"create-invalid-month-13":      {reason: "Go returns ErrInvalidDate"},
+	"create-birthday-garbage":      {reason: "Go has no garbage birthday: the zero Birth is ErrInvalidDate"},
+	"create-birthday-empty":        {reason: "Go has no empty birthday: the zero Birth is ErrInvalidDate"},
 	// PHP reads the third and fourth character of the year: 1899 and 2199
 	// give a number whose year digits are 99.
 	"create-year-below-1900": {reason: "Go returns ErrYearOutOfRange"},
@@ -130,7 +128,7 @@ var divergences = map[string]divergence{
 	"inspect-impossible-month-throws": {reason: "Go returns ErrInvalidMonth from Parse"},
 }
 
-// exercised holds the divergences the tests met in this run.
+// exercised holds the divergences a conformance test met in this run.
 var exercised = map[string]bool{}
 
 // differs records that Go answered case id differently from PHP, and fails
@@ -158,6 +156,28 @@ func noCounterpart(t *testing.T, id string) {
 	exercised[id] = true
 }
 
+// conformanceGroups are the groups of the fixtures. A case id starts with its
+// group's name.
+var conformanceGroups = []string{"clean", "format", "validate", "construct", "inspect", "create"}
+
+// checkDivergences fails when a case of this group is recorded as a divergence
+// but the group's test did not meet it as one: Go now answers as PHP does, or
+// the case is no longer in the fixtures. The record is stale. Each group
+// checks its own cases at the end of its test, so the order of the tests does
+// not matter. It also fails for a recorded case of no group at all, which no
+// test could ever meet.
+func checkDivergences(t *testing.T, group string) {
+	t.Helper()
+	for id := range divergences {
+		known := slices.ContainsFunc(conformanceGroups, func(g string) bool { return strings.HasPrefix(id, g+"-") })
+		if !known {
+			t.Errorf("case %q is recorded as a divergence, but no group has such case ids: the record is stale", id)
+		} else if strings.HasPrefix(id, group+"-") && !exercised[id] {
+			t.Errorf("case %q is recorded as a divergence, but this group's test did not meet it as one: the record is stale", id)
+		}
+	}
+}
+
 // sameError reports whether err is the expected error: both nil, or err wraps
 // the expected sentinel.
 func sameError(err, expected error) bool {
@@ -180,6 +200,7 @@ func sameNumber(t *testing.T, id string, n rrn.Number, php phpResult) {
 }
 
 func TestConformanceClean(t *testing.T) {
+	defer checkDivergences(t, "clean")
 	for _, c := range readGroup(t, "clean") {
 		t.Run(c.ID, func(t *testing.T) {
 			var input struct {
@@ -219,6 +240,7 @@ func TestConformanceClean(t *testing.T) {
 }
 
 func TestConformanceFormat(t *testing.T) {
+	defer checkDivergences(t, "format")
 	for _, c := range readGroup(t, "format") {
 		t.Run(c.ID, func(t *testing.T) {
 			var input *string
@@ -248,6 +270,7 @@ func TestConformanceFormat(t *testing.T) {
 }
 
 func TestConformanceValidate(t *testing.T) {
+	defer checkDivergences(t, "validate")
 	for _, c := range readGroup(t, "validate") {
 		t.Run(c.ID, func(t *testing.T) {
 			var input string
@@ -327,6 +350,7 @@ func construct(t *testing.T, c conformanceCase) (n rrn.Number, err error, expect
 }
 
 func TestConformanceConstruct(t *testing.T) {
+	defer checkDivergences(t, "construct")
 	for _, c := range readGroup(t, "construct") {
 		t.Run(c.ID, func(t *testing.T) {
 			php := result(t, c) // {"value": {machineFormat, humanFormat, toString}} or an error
@@ -404,6 +428,7 @@ func outcome(t *testing.T, id, name string, raw json.RawMessage) phpResult {
 }
 
 func TestConformanceInspect(t *testing.T) {
+	defer checkDivergences(t, "inspect")
 	for _, c := range readGroup(t, "inspect") {
 		t.Run(c.ID, func(t *testing.T) {
 			raw := rawResults(t, c)
@@ -527,6 +552,7 @@ func birth(year, month, day int, monthUnknown, isDate bool) rrn.Birth {
 }
 
 func TestConformanceCreate(t *testing.T) {
+	defer checkDivergences(t, "create")
 	for _, c := range readGroup(t, "create") {
 		t.Run(c.ID, func(t *testing.T) {
 			var input struct {
@@ -595,20 +621,9 @@ func TestConformanceCreate(t *testing.T) {
 				t.Fatal(err)
 			}
 			gotCheck, _ := rrn.ComputeCheckDigits(b, input.Sequence, rrn.Kind(typeNumber))
-			if got := strconv.Itoa(gotCheck/10%10) + strconv.Itoa(gotCheck%10); got != check {
+			if gotCheck != atoi(check) {
 				t.Fatalf("case %q: ComputeCheckDigits differs from PHP's", c.ID)
 			}
 		})
-	}
-}
-
-// TestEveryDivergenceIsExercised runs after the conformance tests, which are
-// above it in this file. A recorded case that none of them met no longer
-// differs, or is no longer in the fixtures: the record is stale.
-func TestEveryDivergenceIsExercised(t *testing.T) {
-	for id := range divergences {
-		if !exercised[id] {
-			t.Errorf("case %q is recorded as a divergence, but no conformance test met it as one: the record is stale", id)
-		}
 	}
 }

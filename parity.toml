@@ -13,12 +13,12 @@ url = "https://github.com/SetBased/php-rijksregisternummer"
 # copies them into `path` and copies the owner's count here; the owner's ability ids are shared.
 [fixtures]
 count = 185
-source = "github.com/bowerbird-si/laravel-rust-rijksregisternummer@440ec4bed22df89e242a4995b99ad08fc02c9a18:conformance/fixtures"
+source = "github.com/bowerbird-si/laravel-rust-rijksregisternummer@48e1af454cedc7234eae0089cc4a99dfc4a0c206:conformance/fixtures"
 path = "testdata/conformance"
 
 [parity]
 level = "full"
-verified = 2026-12-05
+verified = 2026-12-07
 
 [[ability]]
 id = "rrn.helper.clean"
@@ -68,6 +68,7 @@ tests = [
   "testdata/conformance/validate.json#validate-wrong-check",
   "testdata/conformance/validate.json#validate-invalid-date-feb-30",
   "testdata/conformance/validate.json#validate-sequence-999",
+  "testdata/conformance/validate.json#validate-sequence-999-1900",
 ]
 
 [[ability]]
@@ -138,8 +139,6 @@ tests = [
   "testdata/conformance/create.json#create-sequence-zero",
   "testdata/conformance/create.json#create-year-below-1900",
   "testdata/conformance/create.json#create-year-2199",
-  "testdata/conformance/create.json#create-unknown-year-1900-sequence-999",
-  "testdata/conformance/create.json#create-unknown-year-sequence-999",
   "testdata/conformance/create.json#create-type-three",
 ]
 
