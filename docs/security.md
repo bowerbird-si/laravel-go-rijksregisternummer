@@ -46,50 +46,65 @@ tests that hold each control, is in [`design/threat-model.md`](../design/threat-
   it makes no number, with the count of its calls and the reason. A valid number here is for a
   birth year from 2090 to 2099; every other is one the register never assigns, for one of four
   reasons. The scan reads text, not Go's syntax, and reports a place and a category: the file by
-  its number in git's list, the line and the byte, and fixed words. It leaves alone a token of 40
-  or 64 hexadecimal characters with a letter in it, a commit id or a checksum, and, in `go.mod`
-  and `go.sum`, the fourteen digits of the time in a Go pseudo-version that is the version field
-  of a module record; everything else in those two files it reads. It does not find a number
-  split across lines, built at run time, or written in a way it does not decode. That guarantee
-  is for a time: it is reviewed before the first of those birth years.
+  its number in git's list, the line and the byte, and fixed words; the failure messages of its
+  own tests keep to the same. It leaves alone a token of 40 or 64 hexadecimal characters with a
+  letter in it, a commit id or a checksum, and the fourteen digits of the time in a Go
+  pseudo-version by Go's own grammar where the file has a version: a version field of a
+  directive of `go.mod`, or of a record of `go.sum`. Everything else in those two files it
+  reads. It does not find a number split across lines, built at run time, or written in a way it
+  does not decode. That guarantee is for a time: it is reviewed before the first of those birth
+  years.
 
 ## What the application must still do
 
 - **`fmt` where it does not reach the `Number`.** For a `Number` as the operand, through a pointer
-  to a `Number`, and in an exported field at any depth, `fmt` calls `Format` with every verb it
-  hands to the type and gets `xx.xx.xx-xxx.xx`. Four operations of `fmt` print the raw bytes
-  instead:
-  - **`%p`.** `fmt` keeps it. It gives the address of a pointer, a slice or a map; for any other
-    value it writes a diagnostic, `%!p(type=value)`, that prints the value as reflection sees it.
-    So `%p` of a `Number`, of a struct or of an array that holds one shows the bytes.
+  to a `Number`, and in an exported field, also of a struct in one, and so on, as long as no
+  unexported field that is not an embedded struct is on the way, `fmt` calls `Format` with every
+  verb it hands to the type, and gets `xx.xx.xx-xxx.xx`, or the empty string for the zero value.
+  In five other operations `fmt` prints the raw bytes instead:
+  - **`%p`.** `fmt` keeps it, as it keeps `%T`, which gives the type's name only. `%p` gives the
+    address of a pointer, a slice, a map, a channel, a function or an unsafe pointer; for any
+    other value it writes a diagnostic, `%!p(type=value)`, and prints the value as reflection
+    sees it. So `%p` of a `Number`, of a struct or of an array that holds one shows the bytes.
   - **`%w` outside its place.** `%w` is for an error in `fmt.Errorf`, where it writes what the
-    error's `Error` method says: an error that holds a `Number` prints its message there. In
-    `fmt.Sprintf`, `fmt.Fprintf` and `fmt.Printf`, and in `fmt.Errorf` for a value that is not an
-    error, `%w` writes the diagnostic `%!w(type=value)`, with the bytes: of a `Number`, and of an
-    error that holds one in an unexported field.
+    error prints with `%v`: what its `Format` method says if it has one, and else what its
+    `Error` method says. In `fmt.Sprintf`, `fmt.Fprintf` and `fmt.Printf`, and in `fmt.Errorf`
+    for a value that is not an error, `%w` writes the diagnostic `%!w(type=value)` and prints
+    the value as reflection sees it, with no method asked: with the bytes of a `Number`, and of
+    any value that holds the `Number` by value, an error or a pointer to the `Number` included.
+    A pointer to another value inside a struct, a slice or a map prints as an address there.
   - **Another verb that does not fit a pointer inside a value.** A verb for basic types, such as
-    `%s`, given to a pointer inside a struct, a slice or a map, writes a diagnostic,
-    `%!s(*T=value)`, and prints the whole value again as reflection sees it, with the bytes of a
-    `Number` behind that pointer. `%v` of the same value shows addresses only.
-  - **An unexported field.** `fmt` asks no method of a struct for a value in an unexported field,
-    so a `Number` there prints its bytes as an array with every verb, `%v` and `%s` included, and
-    no diagnostic, unless the struct has a method of its own: `String` covers `%v`, `%s` and
-    `%+v`, and `Format` every verb but `%p` and `%w`. A pointer directly to a `Number` is not this
-    case: `fmt` calls `Format` through it.
+    `%s`, given to a pointer inside a struct, a slice or a map that points to another value
+    than a `Number`, writes a diagnostic, `%!s(*T=value)`, and prints the whole value again as
+    reflection sees it, with the bytes of a `Number` behind that pointer. `%v` of the same
+    value shows addresses only.
+  - **An unexported field.** `fmt` asks no method of a struct for a value in an unexported
+    field. A `Number` there prints its bytes with every verb but `%T`: as an array of codes
+    with `%v` and `%d`, as the digits with `%s` and `%q`, and inside a diagnostic for each
+    byte with a verb that fits no byte, such as `%t`. `%v` gives no diagnostic. A method of
+    the struct's own comes first: `String` covers `%v`, `%s` and `%+v`, and `Format` every
+    verb but `%p` and `%w`. A pointer directly to a `Number` is not this case: `fmt` calls
+    `Format` through it.
+  - **An unexported field on the way.** An exported `Number` behind an unexported field that is
+    not an embedded struct prints as bytes too, with every verb `fmt` hands to the type: `fmt`
+    asks no method from that field on. An unexported embedded struct does not stop it.
 
-  An error that holds a `Number` prints what its `Error` method says with `%v`, `%s`, `%+v`, `%x`,
-  `%X` and `%q`; its other verbs print the error as reflection sees it. Don't format a `Number`,
-  or a value that holds one, with a format string you don't control: pass `n.String()`.
-- **A value that holds a `Number`.** JSON of it, and `slog`'s JSON handler for it, write the number
-  through `MarshalText` where the value holds the `Number` in an exported field or behind a
-  pointer; an unexported field is left out. `slog`'s text handler formats the value as `fmt` does,
-  so it prints a `Number` in an unexported field as bytes. Log such a value by its fields, or give
-  it a `LogValue` method.
+  An error without a `Format` method prints what its `Error` method says with `%v`, `%s`, `%+v`,
+  `%x`, `%X` and `%q`; its other verbs print the error as reflection sees it. Don't format a
+  `Number`, or a value that holds one, with a format string you don't control: pass `n.String()`.
+- **A value that holds a `Number`.** `slog`'s text handler formats an ordinary struct as `fmt`
+  does with `%+v`: it prints a `Number` in an exported field redacted, and the bytes of one in
+  an unexported field. JSON of the value, and `slog`'s JSON handler for it, write the number
+  through `MarshalText` where an exported field holds the `Number`, or a pointer to a struct
+  that does; an unexported field is left out. A type's own `MarshalText`, `MarshalJSON` or
+  `Format` method decides what is written instead, and the text handler writes an error's
+  message. Log such a value by its fields, or give it a `LogValue` method.
 - **A log handler of your own, or a logging boundary you don't control.** What a handler writes is
   its decision, made before or after it resolves attributes. The built-in handlers resolve a
-  `Number` attribute and write `xx.xx.xx-xxx.xx`; a handler of your own may write anything, and
-  `Resolve`, `String` and `fmt` all give that form if it asks. Pass `n.String()` to a boundary you
-  don't control: it is a string already, and nothing is done to it.
+  `Number` attribute and write `xx.xx.xx-xxx.xx` for a nonzero `Number`, an empty string for
+  the zero value; a handler of your own may write anything, and `Resolve`, `String` and `fmt`
+  all give what `String` gives if it asks. Pass `n.String()` to a boundary you don't control: it
+  is a string already, and nothing is done to it.
 - **A response or a column.** `MarshalText` writes the human form and `Value` the digits. A `Number`
   in a response is sent on purpose; one in a column is kept. Send and store it only where the
   application needs it, and for as long as it needs it.

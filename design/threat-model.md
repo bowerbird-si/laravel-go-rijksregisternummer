@@ -69,11 +69,12 @@ design is shared with laravel-rust-rijksregisternummer, which owns the test fixt
   parser and not with Go's syntax, and reports a place and a category: the file by its number in
   git's list, the line and the byte, and fixed words, never a number, a path, a key, a call, a
   count read from the file, or an error's message (`synthetic_test.go::TestNoRealPersonsNumber`,
-  which the tests at the end of that file check). It leaves alone a token of 40 or 64 hexadecimal
-  characters with a letter in it, and, in `go.mod` and `go.sum`, the fourteen digits of the time
-  in a Go pseudo-version that is the version field of a module record; everything else in those
-  two files is read. It does not find a number split across lines, built at run time, or encoded
-  in a way it does not decode.
+  which the tests at the end of that file check, and whose failure messages keep to the same).
+  It leaves alone a token of 40 or 64 hexadecimal characters with a letter in it, and the
+  fourteen digits of the time in a Go pseudo-version by Go's own grammar where the file has a
+  version: a version field of a directive of `go.mod`, or of a record of `go.sum`. Everything
+  else in those two files is read. It does not find a number split across lines, built at run
+  time, or encoded in a way it does not decode.
 - **Supply chain.** The `rrn` package imports the standard library only. `rrnrule` adds
   `go.laravel.com`; `govulncheck` runs in `scripts/kit ci`.
 
@@ -81,25 +82,34 @@ design is shared with laravel-rust-rijksregisternummer, which owns the test fixt
 
 - **`fmt` where it does not reach the `Number`.** `fmt` calls `Format` with every verb it hands to
   the type, for a `Number` as the operand, through a pointer to a `Number`, and in an exported
-  field at any depth. It prints the raw bytes in four other operations: `%p`, which gives the
-  address of a pointer, a slice or a map and, for any other value, a diagnostic
+  field, as long as no unexported field that is not an embedded struct is on the way. It prints
+  the raw bytes in five other operations: `%p`, which gives the address of a pointer, a slice, a
+  map, a channel, a function or an unsafe pointer and, for any other value, a diagnostic
   `%!p(type=value)` that prints the value as reflection sees it; `%w` outside `fmt.Errorf`, and in
-  `fmt.Errorf` for a value that is not an error, which writes `%!w(type=value)`; a verb for basic
-  types given to a pointer inside a struct, a slice or a map, which writes a diagnostic and the
-  whole value again as reflection sees it; and a `Number` in an unexported field of a struct
-  without a method of its own, which every verb prints as bytes, with no diagnostic. In a
-  diagnostic `fmt` asks no method. An error prints what its `Error` method says with `%v`, `%s`,
-  `%+v`, `%x`, `%X` and `%q`, and with `%w` in `fmt.Errorf`. The guide says to pass `n.String()`
-  when the format string is not under the application's control
+  `fmt.Errorf` for a value that is not an error, which writes `%!w(type=value)` and the value as
+  reflection sees it; a verb for basic types given to a pointer inside a struct, a slice or a map
+  that points to another value than a `Number`, which writes a diagnostic and the whole value
+  again as reflection sees it; a `Number` in an unexported field of a struct without a method of
+  its own, which every verb but `%T` prints as bytes; and an exported `Number` behind an
+  unexported field that is not an embedded struct, which prints as bytes with every verb. In a
+  diagnostic `fmt` asks no method, and it asks none behind an unexported field. An error prints
+  its `Format` method's text if it has one, and else its `Error` method's, with `%v`, `%s`, `%+v`,
+  `%x`, `%X` and `%q`, and with `%w` in `fmt.Errorf`. The guide says to pass `n.String()` when
+  the format string is not under the application's control
   (`redaction_test.go::TestFmtPrintsRawBytesWhereItCannotReachTheNumber`,
+  `TestFmtDoesNotReachANumberBehindAnUnexportedField`,
   `TestAnErrorHoldingANumberPrintsItsMessage`).
-- **A `Number` inside a value that is logged or marshaled.** JSON of an enclosing struct, and
-  `slog`'s JSON handler for one, write the number through `MarshalText` where the field is
-  exported, and leave an unexported field out. `slog`'s text handler formats the value as `fmt`
-  does, and prints a `Number` in an unexported field as bytes. A handler's output is the handler's
-  decision, before or after it resolves attributes. Log such a value by its fields
+- **A `Number` inside a value that is logged or marshaled.** `slog`'s text handler writes the
+  text of a `TextAppender` or a `TextMarshaler`, a byte slice as text, an error's message, and
+  any other value as `fmt` prints it with `%+v`: so it prints a `Number` in an exported field of
+  an ordinary struct redacted, and the bytes of one in an unexported field. `slog`'s JSON handler
+  writes an error's message, and marshals any other value as `encoding/json` does: it writes the
+  number of a `Number` in an exported field, also behind a pointer to the struct, and leaves an
+  unexported field out. A handler's output is the handler's decision, before or after it resolves
+  attributes. Log such a value by its fields
   (`redaction_test.go::TestSlogJsonHandlerMarshalsAnEnclosingValue`,
-  `TestSlogHandlersOfAValueWithAnUnexportedNumber`).
+  `TestSlogHandlersOfAValueWithAnUnexportedNumber`,
+  `TestSlogHandlersWriteWhatAMethodOfTheValueSays`).
 - **Outside the package.** The application's own logs of request bodies, access logs with a query string,
   browser history, and error bags: the guide says to send a number in a request body, to keep it out of
   flashed input with `DontFlash`, and out of field names, map keys and labels, which the framework puts

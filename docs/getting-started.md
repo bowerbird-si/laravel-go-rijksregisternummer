@@ -77,18 +77,20 @@ fmt.Println(n.Digits())      // 93091700377
 
 `fmt` prints the raw bytes where it does not reach the `Number`. It hands a verb to the type for a
 `Number` as the operand, through a pointer to it and in an exported field, with every verb but
-`%T`, `%p` and `%w`. `%p` of a `Number` writes a diagnostic with its bytes, `%!p(rrn.Number=…)`.
-`%w` is for an error in `fmt.Errorf`; anywhere else, such as `fmt.Sprintf`, it writes a diagnostic
-with the bytes of the `Number`, or of an error that holds one in an unexported field. A `Number` in
-an unexported field of a struct without a `String` or `Format` method prints as bytes with every
-verb, `%v` and `%s` included. A verb for basic types, such as `%s`, given to a pointer inside a
-struct, a slice or a map writes a diagnostic that shows the value as reflection sees it, bytes
-included. When the format string is not under your control, pass `n.String()`: no verb gets behind
-a string. And a value that holds a `Number` is marshaled as that value is marshaled: JSON of an
-enclosing struct, and `slog`'s JSON handler for one, write the number where the field is exported.
-Log such a value by its fields, or give it a `LogValue` method. A log handler of your own decides
-what it writes, before or after it resolves attributes: pass `n.String()` to one you don't control.
-[Security and privacy](security.md) lists each case with its shape.
+`%T`, `%p` and `%w`, unless an unexported field that is not an embedded struct is on the way to
+the field. `%p` of a `Number` writes a diagnostic with its bytes, `%!p(rrn.Number=…)`. `%w` is for
+an error in `fmt.Errorf`; anywhere else, such as `fmt.Sprintf`, it writes a diagnostic that shows
+the value as reflection sees it: the bytes of the `Number`, or of any value that holds it, an
+error included. A `Number` in an unexported field of a struct without a `String` or `Format`
+method prints as bytes with every verb but `%T`. A verb for basic types, such as `%s`, given to a
+pointer inside a struct, a slice or a map writes a diagnostic that shows the value as reflection
+sees it, bytes included. When the format string is not under your control, pass `n.String()`: no
+verb gets behind a string. And a value that holds a `Number` is marshaled as that value is
+marshaled: JSON of an enclosing struct, and `slog`'s JSON handler for one, write the number where
+the field is exported. Log such a value by its fields, or give it a `LogValue` method. A log
+handler of your own decides what it writes, before or after it resolves attributes: pass
+`n.String()` to one you don't control. [Security and privacy](security.md) lists each case with
+its shape.
 
 ## Parse and check
 

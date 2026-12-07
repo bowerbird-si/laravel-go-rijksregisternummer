@@ -121,8 +121,9 @@ reasons are in
   `rrn.ErrYearOutOfRange` or `rrn.ErrInvalidKind` instead, and every number `Create` returns passes
   `Parse`.
 - **`String` never gives the number.** PHP's `__toString()` returns `93.09.17-003.77`. Go's `String`
-  and `GoString` return `xx.xx.xx-xxx.xx`, so `fmt` prints that for a `Number` with every verb it
-  hands to the type, and `log/slog`'s built-in handlers log it for a `Number` given as an attribute.
+  and `GoString` return `xx.xx.xx-xxx.xx` for a number, and an empty string for the zero value, so
+  `fmt` prints that for a nonzero `Number` with every verb it hands to the type, and `log/slog`'s
+  built-in handlers log it for a nonzero `Number` given as an attribute.
   [Security and privacy](docs/security.md) says where each stops, and how to keep the number out of
   a value that holds one. `HumanFormat` returns what PHP's `__toString()` and `humanFormat()` return.
 
@@ -149,7 +150,7 @@ There is nothing to configure. Import `github.com/bowerbird-si/laravel-go-rijksr
 The `rrn` package needs Go 1.27 or later and nothing else. Only `rrnrule` uses the framework.
 
 <!-- kit:counts -->
-67 tests · 185 PHP fixtures · 1 fuzz target (counted by `kit readme`)
+70 tests · 185 PHP fixtures · 1 fuzz target (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->
