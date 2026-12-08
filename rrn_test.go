@@ -577,9 +577,15 @@ func TestMustParse(t *testing.T) {
 		t.Errorf("MustParse gave %s", got.Digits())
 	}
 	// The panic value is a string: a fixed prefix and the message of the
-	// error Parse gives, and so nothing of the input.
-	for _, bad := range []string{wrongCheck(n.Digits()), "", "not a number"} {
-		_, want := rrn.Parse(bad)
+	// error Parse gives. It is held to what Parse gives and, on its own, to
+	// the messages written here, which carry nothing of the input: a Parse
+	// that echoed its input would pass the first check alone.
+	for _, c := range []struct{ input, message string }{
+		{wrongCheck(n.Digits()), "rrn.MustParse: rrn: check digits do not match"},
+		{"", "rrn.MustParse: rrn: not 11 digits"},
+		{"not a number", "rrn.MustParse: rrn: not 11 digits"},
+	} {
+		_, want := rrn.Parse(c.input)
 		func() {
 			defer func() {
 				r := recover()
@@ -587,9 +593,26 @@ func TestMustParse(t *testing.T) {
 				if !ok || message != "rrn.MustParse: "+want.Error() {
 					t.Error("the panic value is not the fixed prefix and the error's message")
 				}
+				if message != c.message {
+					t.Error("the panic value is not the message written in the test")
+				}
 			}()
-			rrn.MustParse(bad)
+			rrn.MustParse(c.input)
 		}()
+	}
+}
+
+// TestEmptyInputGivesTheSentinelItself holds the contract of the security
+// guide for an empty string: Parse and ParseDigits give rrn.ErrInvalidLength
+// itself, and not an error that wraps it. TestSQL holds it for Scan.
+func TestEmptyInputGivesTheSentinelItself(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		call func(string) (rrn.Number, error)
+	}{{"Parse", rrn.Parse}, {"ParseDigits", rrn.ParseDigits}} {
+		if _, err := c.call(""); err != rrn.ErrInvalidLength {
+			t.Errorf("%s of an empty string is not rrn.ErrInvalidLength itself", c.name)
+		}
 	}
 }
 

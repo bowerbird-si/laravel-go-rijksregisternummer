@@ -21,9 +21,9 @@ PHP's `isValid()` gives `false` for the human format.
 number.
 
 **Cause.** After the cleaning, the text is 11 bytes and one of them is not an ASCII digit: a tab, a
-slash, a letter, or a digit of another script, which takes more than one byte. A trailing newline
-is not this case: `Parse` keeps it on purpose, so the text is 12 bytes and the error is
-`rrn.ErrInvalidLength`.
+slash, a letter, or a digit of another script, which takes more than one byte. A newline appended
+to an otherwise complete number is not this case: `Parse` keeps it on purpose, so the text is 12
+bytes and the error is `rrn.ErrInvalidLength`.
 
 **Fix.** `Clean` with `rrn.NonDigits` removes everything that is not an ASCII digit. Then call
 `ParseDigits`.
