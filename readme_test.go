@@ -1,7 +1,6 @@
 package rrn_test
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -69,18 +68,18 @@ func TestHomeExampleIsTheExample(t *testing.T) {
 func TestReadmeSnippets(t *testing.T) {
 	n := rrn.MustParse("93091700377")
 	if got := fmt.Sprint(n); got != "xx.xx.xx-xxx.xx" {
-		t.Errorf("fmt.Sprint(n) = %q, want the redacted form", got)
+		t.Error("fmt.Sprint(n) is not the redacted form")
 	}
 	if n.HumanFormat() != "93.09.17-003.77" || n.Digits() != "93091700377" {
-		t.Errorf("HumanFormat = %q, Digits = %q", n.HumanFormat(), n.Digits())
+		t.Error("HumanFormat or Digits is not what the README shows")
 	}
 
 	created, err := rrn.Create(rrn.BornOn(2094, time.June, 30), 2, rrn.KindRijksregisternummer)
 	if err != nil || created.HumanFormat() != "94.06.30-002.76" {
-		t.Errorf("Create = %s, %v; want 94.06.30-002.76", created.HumanFormat(), err)
+		t.Error("Create did not give the number the README shows")
 	}
-	if _, err := rrn.ParseDigits("93091700378"); !errors.Is(err, rrn.ErrInvalidChecksum) {
-		t.Errorf("ParseDigits of a wrong check digit: %v, want ErrInvalidChecksum", err)
+	if _, err := rrn.ParseDigits("93091700378"); err != rrn.ErrInvalidChecksum {
+		t.Error("ParseDigits of a wrong check digit did not give ErrInvalidChecksum itself")
 	}
 }
 

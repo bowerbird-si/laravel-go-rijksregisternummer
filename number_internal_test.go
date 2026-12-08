@@ -41,7 +41,7 @@ func TestUnknownYearReadsBackAsUnknown(t *testing.T) {
 			t.Errorf("birthYear = %d", n.birthYear())
 		}
 		if _, err := ParseDigits(n.Digits()); !is(err, ErrSequenceOutOfRange) {
-			t.Errorf("ParseDigits of a sequence-999 number: %v", err)
+			t.Error("ParseDigits of a sequence-999 number did not give ErrSequenceOutOfRange itself")
 		}
 	}
 
@@ -73,7 +73,7 @@ func TestBornUnknownIsThe1900Base(t *testing.T) {
 	}
 	// It rejects what the others reject.
 	if _, err := Create(BornUnknown(100), 997, KindRijksregisternummer); !is(err, ErrInvalidDate) {
-		t.Errorf("day digits 100: %v", err)
+		t.Error("Create of day digits 100 did not give ErrInvalidDate itself")
 	}
 }
 

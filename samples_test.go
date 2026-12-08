@@ -73,7 +73,7 @@ func parseNumber(t testing.TB, digits string) rrn.Number {
 	t.Helper()
 	n, err := rrn.ParseDigits(digits)
 	if err != nil {
-		t.Fatalf("the inventory lists a number ParseDigits rejects: %v", err)
+		t.Fatal("the inventory lists a number ParseDigits rejects")
 	}
 	return n
 }

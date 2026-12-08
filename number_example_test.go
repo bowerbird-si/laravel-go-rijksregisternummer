@@ -8,6 +8,16 @@ import (
 	"github.com/bowerbird-si/laravel-go-rijksregisternummer"
 )
 
+// shown returns got when it is the line the example shows, and a fixed line
+// otherwise. Go prints what an example got when it differs from its output,
+// and an error can name what was given to a call.
+func shown(got, want string) string {
+	if got != want {
+		return "(not the line the example shows)"
+	}
+	return got
+}
+
 func ExampleCreate() {
 	// A number for a man born on 17 September 2093: nobody holds it.
 	n, err := rrn.Create(rrn.BornOn(2093, 9, 17), 3, rrn.KindRijksregisternummer)
@@ -16,11 +26,12 @@ func ExampleCreate() {
 	}
 	fmt.Println(n.HumanFormat(), n.Digits())
 
-	// The register's checks, which PHP's create leaves to the caller.
+	// The register's checks, which PHP's create leaves to the caller. An error
+	// reaches the output only when it is the one the example shows.
 	_, err = rrn.Create(rrn.BornOn(2093, 2, 29), 997, rrn.KindRijksregisternummer)
-	fmt.Println("29 February 2093:", err)
+	fmt.Println("29 February 2093:", shown(err.Error(), "rrn: impossible birth date"))
 	_, err = rrn.Create(rrn.BornOn(2093, 9, 17), 999, rrn.KindRijksregisternummer)
-	fmt.Println("sequence 999:", err)
+	fmt.Println("sequence 999:", shown(err.Error(), "rrn: sequence number outside 1-998"))
 	// Output:
 	// 93.09.17-003.77 93091700377
 	// 29 February 2093: rrn: impossible birth date
@@ -37,7 +48,7 @@ func ExampleParseDigits() {
 
 	// A wrong check digit, and why.
 	_, err = rrn.ParseDigits("93091700378")
-	fmt.Println(err)
+	fmt.Println(shown(err.Error(), "rrn: check digits do not match"))
 	// Output:
 	// rijksregisternummer 3 77
 	// rrn: check digits do not match

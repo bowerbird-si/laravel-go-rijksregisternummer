@@ -297,7 +297,7 @@ func TestParseRemovesSeparators(t *testing.T) {
 	d, h := n.Digits(), n.HumanFormat()
 	got, err := rrn.Parse(h)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatal("Parse of the human form failed")
 	}
 	if got != n {
 		t.Error("Parse gave another number")
@@ -380,23 +380,27 @@ func TestCreateRejectsWhatPHPAccepts(t *testing.T) {
 func TestEveryCreatedNumberParses(t *testing.T) {
 	kinds := []rrn.Kind{rrn.KindRijksregisternummer, rrn.KindBisnummerUnknownGender, rrn.KindBisnummerKnownGender, rrn.KindSelfAssigned}
 	// Complete birthdays, every month and sequences from the bottom to the top.
+	// A failure names the case by its number: the parts of a number are not
+	// printed.
+	i := 0
 	for year := 2090; year <= 2099; year++ {
 		for month := time.January; month <= time.December; month++ {
 			for _, kind := range kinds {
 				for _, seq := range []int{1, 486, 998} {
+					i++
 					birth := rrn.BornOn(year, month, 28)
 					n, err := rrn.Create(birth, seq, kind)
 					if err != nil {
-						t.Fatalf("Create(%d, %s, %d, %d) failed", year, month, seq, kind)
+						t.Fatalf("Create of complete birthday %d failed", i)
 					}
 					if _, err := rrn.ParseDigits(n.Digits()); err != nil {
-						t.Fatal("Create gave a number ParseDigits rejects")
+						t.Fatalf("Create of complete birthday %d gave a number ParseDigits rejects", i)
 					}
 					if got := n.SequenceNumber(); got != seq {
-						t.Fatalf("sequence %d reads back as %d", seq, got)
+						t.Fatalf("the number of complete birthday %d does not read back its sequence", i)
 					}
 					if y, _ := n.BirthYear(); y != year {
-						t.Fatalf("year %d reads back as %d", year, y)
+						t.Fatalf("the number of complete birthday %d does not read back its year", i)
 					}
 				}
 			}
@@ -407,15 +411,16 @@ func TestEveryCreatedNumberParses(t *testing.T) {
 		for _, kind := range kinds {
 			for _, seq := range []int{997, 998} {
 				for _, day := range []int{0, 99} {
+					i++
 					n, err := rrn.Create(rrn.BornInYear(year, day), seq, kind)
 					if err != nil {
-						t.Fatalf("Create(%d, unknown month, %d, %d) failed", year, seq, kind)
+						t.Fatalf("Create of a birthday without a month, case %d, failed", i)
 					}
 					if _, err := rrn.ParseDigits(n.Digits()); err != nil {
-						t.Fatal("Create gave a number ParseDigits rejects")
+						t.Fatalf("Create of a birthday without a month, case %d, gave a number ParseDigits rejects", i)
 					}
 					if y, known := n.BirthYear(); !known || y != year {
-						t.Fatalf("year %d reads back as %d, %v", year, y, known)
+						t.Fatalf("the number of a birthday without a month, case %d, does not read back its year", i)
 					}
 					if n.IsKnownBirthday() {
 						t.Fatal("a number with an unknown month knows its birthday")
@@ -427,7 +432,7 @@ func TestEveryCreatedNumberParses(t *testing.T) {
 	// 29 February reads back as 29 February in 2096, a leap year.
 	leap, err := rrn.Create(rrn.BornOn(2096, time.February, 29), 998, rrn.KindRijksregisternummer)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatal("Create of 29 February 2096 failed")
 	}
 	if d, known := leap.Birthday(); !known || d.String() != "2096-02-29" {
 		t.Errorf("Birthday = %v, %v; want 2096-02-29", d, known)
@@ -502,7 +507,7 @@ func TestTextAndJSON(t *testing.T) {
 	d, h := n.Digits(), n.HumanFormat()
 	data, err := json.Marshal(order{Ref: n})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatal("json.Marshal of a number failed")
 	}
 	if string(data) != `{"ref":"`+h+`"}` {
 		t.Error("json.Marshal is not what the guide describes")
@@ -511,7 +516,7 @@ func TestTextAndJSON(t *testing.T) {
 	// The zero value is written as an empty string, which reads back as zero.
 	zero, err := json.Marshal(order{})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatal("json.Marshal of the zero value failed")
 	}
 	if string(zero) != `{"ref":""}` {
 		t.Fatal("json.Marshal of the zero value is not what the guide describes")
@@ -581,10 +586,11 @@ func TestSQL(t *testing.T) {
 			t.Errorf("Scan of an empty %T changed the number", src)
 		}
 	}
-	// A column of spaces, a number with a wrong check digit, an int and a
-	// bool are refused, each with its own error and nothing appended: the
-	// sentinel itself, or the error that names the kind. The number is left
-	// as it was. The failure names the case only: a column can hold a number.
+	// A column of spaces, as text and as bytes, a number with a wrong check
+	// digit, an int and a bool are refused, each with its own error and nothing
+	// appended: the sentinel itself, or the error that names the kind. The
+	// number is left as it was. The failure names the case only: a column can
+	// hold a number.
 	for _, c := range []struct {
 		name string
 		src  any
@@ -592,6 +598,7 @@ func TestSQL(t *testing.T) {
 		text string
 	}{
 		{"a column of spaces", "   ", rrn.ErrInvalidLength, ""},
+		{"a byte column of spaces", []byte("   "), rrn.ErrInvalidLength, ""},
 		{"a wrong check digit", wrongCheck(d), rrn.ErrInvalidChecksum, ""},
 		{"an int column", 123456789, nil, "rrn: cannot scan a int into Number"},
 		{"a bool column", true, nil, "rrn: cannot scan a bool into Number"},
@@ -667,16 +674,16 @@ func TestParsingAllocatesNothing(t *testing.T) {
 
 	allocs := testing.AllocsPerRun(100, func() {
 		if _, err := rrn.Parse(h); err != nil {
-			t.Fatal(err)
+			t.Fatal("Parse of the human form failed")
 		}
 		if !rrn.ValidDigits(d) {
 			t.Fatal("ValidDigits")
 		}
 		if err := n.UnmarshalText(digitsBytes); err != nil {
-			t.Fatal(err)
+			t.Fatal("UnmarshalText of the digits failed")
 		}
 		if err := n.Scan(boxed); err != nil {
-			t.Fatal(err)
+			t.Fatal("Scan of the bytes failed")
 		}
 		// A long text is rejected after its length is read.
 		if _, err := rrn.Parse(longString); err != rrn.ErrInvalidLength {
