@@ -32,7 +32,7 @@ func TestCreateMatchesPHP(t *testing.T) {
 			birth := birth(year, month, day, monthUnknown, isDate)
 			n, err := rrn.Create(birth, s.Sequence, rrn.Kind(s.Type))
 			if err != nil {
-				t.Fatalf("Create: %v", err)
+				t.Fatal("Create failed")
 			}
 			if got := n.Digits(); got != s.Value || got != createOracle(year, month, day, s.Sequence, s.Type, monthUnknown) {
 				t.Error("Create did not give the number the inventory and the format give")
@@ -221,14 +221,14 @@ func TestParseDigitsReportsWhy(t *testing.T) {
 	for _, month := range []int{0, 20, 40, 60} {
 		for day := 0; day < 100; day++ {
 			if _, err := rrn.ParseDigits(craft(yy+two(month)+two(day)+seq, later)); err != nil {
-				t.Fatalf("month digits %d with day digits %d is no number: %v", month, day, err)
+				t.Fatalf("month digits %d with day digits %d is no number", month, day)
 			}
 		}
 	}
 
 	// 29 February is a date in 2096, with the 2000s check digits.
 	if _, err := rrn.ParseDigits(craft("960229"+seq, true)); err != nil {
-		t.Errorf("29 February 2096: %v", err)
+		t.Error("29 February 2096 is no number")
 	}
 	inv := loadInventory(t)
 	for _, key := range inventoryKeys(t, inv) {
@@ -243,7 +243,7 @@ func TestParseDigitsReportsWhy(t *testing.T) {
 func TestClean(t *testing.T) {
 	d := aNumber(t).Digits()
 	const other = rrn.CleanMode(9)
-	for _, tc := range []struct {
+	for i, tc := range []struct {
 		input string
 		mode  rrn.CleanMode
 		want  string
@@ -265,7 +265,7 @@ func TestClean(t *testing.T) {
 		{human(d), other, human(d)},
 	} {
 		if got := rrn.Clean(tc.input, tc.mode); got != tc.want {
-			t.Errorf("Clean(%q, %d) = %q, want %q", tc.input, tc.mode, got, tc.want)
+			t.Errorf("Clean, case %d: not what the guide describes", i)
 		}
 	}
 }
@@ -273,7 +273,7 @@ func TestClean(t *testing.T) {
 func TestFormat(t *testing.T) {
 	d := aNumber(t).Digits()
 	f := pick(t, keyWoman).Value
-	for _, tc := range []struct{ input, want string }{
+	for i, tc := range []struct{ input, want string }{
 		{d, human(d)},
 		{f, human(f)},
 		// It does not check the check digits, as PHP does not.
@@ -287,7 +287,7 @@ func TestFormat(t *testing.T) {
 		{d + "\n", d + "\n"},
 	} {
 		if got := rrn.Format(tc.input); got != tc.want {
-			t.Errorf("Format(%q) = %q, want %q", tc.input, got, tc.want)
+			t.Errorf("Format, case %d: not what the guide describes", i)
 		}
 	}
 }
@@ -300,11 +300,11 @@ func TestParseRemovesSeparators(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got != n {
-		t.Errorf("Parse gave %s", got.Digits())
+		t.Error("Parse gave another number")
 	}
-	for _, input := range []string{d, spaced(d), d[:4] + "." + d[4:]} {
+	for i, input := range []string{d, spaced(d), d[:4] + "." + d[4:]} {
 		if !rrn.Valid(input) {
-			t.Errorf("Valid(%q) = false", input)
+			t.Errorf("Valid, case %d, is false", i)
 		}
 	}
 	// PHP's default leaves a tab, so the number is not 11 digits long.
@@ -314,11 +314,11 @@ func TestParseRemovesSeparators(t *testing.T) {
 	// Another cleaning is Clean followed by ParseDigits.
 	fromJunk, err := rrn.ParseDigits(rrn.Clean(d[:2]+"a"+d[2:4]+"b"+d[4:], rrn.NonDigits))
 	if err != nil || fromJunk != n {
-		t.Errorf("Clean with NonDigits then ParseDigits gave %s, %v", fromJunk.Digits(), err)
+		t.Error("Clean with NonDigits then ParseDigits, among letters: not the number")
 	}
 	cleaned, err := rrn.ParseDigits(rrn.Clean(d[:2]+"\t"+d[2:4]+"\t"+d[4:6]+"\t"+d[6:], rrn.NonDigits))
 	if err != nil || cleaned != n {
-		t.Errorf("Clean with NonDigits then ParseDigits gave %s, %v", cleaned.Digits(), err)
+		t.Error("Clean with NonDigits then ParseDigits, among tabs: not the number")
 	}
 }
 
@@ -387,10 +387,10 @@ func TestEveryCreatedNumberParses(t *testing.T) {
 					birth := rrn.BornOn(year, month, 28)
 					n, err := rrn.Create(birth, seq, kind)
 					if err != nil {
-						t.Fatalf("Create(%d, %s, %d, %d): %v", year, month, seq, kind, err)
+						t.Fatalf("Create(%d, %s, %d, %d) failed", year, month, seq, kind)
 					}
 					if _, err := rrn.ParseDigits(n.Digits()); err != nil {
-						t.Fatalf("Create gave a number ParseDigits rejects: %v", err)
+						t.Fatal("Create gave a number ParseDigits rejects")
 					}
 					if got := n.SequenceNumber(); got != seq {
 						t.Fatalf("sequence %d reads back as %d", seq, got)
@@ -409,10 +409,10 @@ func TestEveryCreatedNumberParses(t *testing.T) {
 				for _, day := range []int{0, 99} {
 					n, err := rrn.Create(rrn.BornInYear(year, day), seq, kind)
 					if err != nil {
-						t.Fatalf("Create(%d, unknown month, %d, %d): %v", year, seq, kind, err)
+						t.Fatalf("Create(%d, unknown month, %d, %d) failed", year, seq, kind)
 					}
 					if _, err := rrn.ParseDigits(n.Digits()); err != nil {
-						t.Fatalf("Create gave a number ParseDigits rejects: %v", err)
+						t.Fatal("Create gave a number ParseDigits rejects")
 					}
 					if y, known := n.BirthYear(); !known || y != year {
 						t.Fatalf("year %d reads back as %d, %v", year, y, known)
@@ -505,7 +505,7 @@ func TestTextAndJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	if string(data) != `{"ref":"`+h+`"}` {
-		t.Errorf("json.Marshal = %s", data)
+		t.Error("json.Marshal is not what the guide describes")
 	}
 
 	// The zero value is written as an empty string, which reads back as zero.
@@ -514,21 +514,21 @@ func TestTextAndJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	if string(zero) != `{"ref":""}` {
-		t.Fatalf("json.Marshal(zero) = %s", zero)
+		t.Fatal("json.Marshal of the zero value is not what the guide describes")
 	}
 	var cleared order
 	if err := json.Unmarshal(zero, &cleared); err != nil || !cleared.Ref.IsZero() {
-		t.Fatalf("an empty string decoded to %v, %v", cleared.Ref.Digits(), err)
+		t.Fatal("an empty string did not decode to the zero value")
 	}
 
 	// Both forms decode, with separators or without.
-	for _, raw := range []string{`{"ref":"` + h + `"}`, `{"ref":"` + d + `"}`, `{"ref":"` + spaced(d) + `"}`} {
+	for i, raw := range []string{`{"ref":"` + h + `"}`, `{"ref":"` + d + `"}`, `{"ref":"` + spaced(d) + `"}`} {
 		var got order
 		if err := json.Unmarshal([]byte(raw), &got); err != nil {
-			t.Fatalf("json.Unmarshal(%s): %v", raw, err)
+			t.Fatalf("json.Unmarshal, case %d, failed", i)
 		}
 		if got.Ref != n {
-			t.Errorf("json.Unmarshal(%s) gave %s", raw, got.Ref.Digits())
+			t.Errorf("json.Unmarshal, case %d, gave another number", i)
 		}
 	}
 
@@ -536,17 +536,17 @@ func TestTextAndJSON(t *testing.T) {
 	// an empty string gives the zero value.
 	filled := order{Ref: n}
 	if err := json.Unmarshal([]byte(`{"ref":null}`), &filled); err != nil || filled.Ref != n {
-		t.Errorf("a JSON null changed the field: %v", err)
+		t.Error("a JSON null changed the field")
 	}
 
 	// A failed UnmarshalText leaves the variable as it was.
 	keep := n
-	for _, bad := range [][]byte{[]byte("nope"), []byte(wrongCheck(d)), []byte(" " + d + "\n")} {
+	for i, bad := range [][]byte{[]byte("nope"), []byte(wrongCheck(d)), []byte(" " + d + "\n")} {
 		if err := keep.UnmarshalText(bad); err == nil {
-			t.Errorf("UnmarshalText(%q) succeeded", bad)
+			t.Errorf("UnmarshalText, case %d, succeeded", i)
 		}
 		if keep != n {
-			t.Errorf("UnmarshalText(%q) changed the number", bad)
+			t.Errorf("UnmarshalText, case %d, changed the number", i)
 		}
 	}
 }
@@ -555,20 +555,20 @@ func TestSQL(t *testing.T) {
 	n := aNumber(t)
 	d, h := n.Digits(), n.HumanFormat()
 	if value, err := n.Value(); err != nil || value != d {
-		t.Errorf("Value() = %#v, %v", value, err)
+		t.Error("Value() is not the digits")
 	}
 	if value, err := (rrn.Number{}).Value(); err != nil || value != nil {
-		t.Errorf("zero.Value() = %#v, %v, want nil", value, err)
+		t.Error("the zero value's Value() is not nil")
 	}
 
 	var got rrn.Number
-	for _, src := range []any{d, []byte(h), []byte(d)} {
+	for i, src := range []any{d, []byte(h), []byte(d)} {
 		if err := got.Scan(src); err != nil || got != n {
-			t.Errorf("Scan(%#v) = %s, %v", src, got.Digits(), err)
+			t.Errorf("Scan, case %d, did not give the number", i)
 		}
 	}
 	if err := got.Scan(nil); err != nil || !got.IsZero() {
-		t.Errorf("Scan(nil) = %s, %v, want the zero value", got.Digits(), err)
+		t.Error("Scan of nil did not give the zero value")
 	}
 	// An empty column never turns into NULL by a read and a write: it is
 	// rrn.ErrInvalidLength, as it is through Parse.
@@ -581,13 +581,28 @@ func TestSQL(t *testing.T) {
 			t.Errorf("Scan of an empty %T changed the number", src)
 		}
 	}
-	for _, src := range []any{"   ", wrongCheck(d), 123456789, true} {
+	// A column of spaces, a number with a wrong check digit, an int and a
+	// bool are refused, each with its own error and nothing appended: the
+	// sentinel itself, or the error that names the kind. The number is left
+	// as it was. The failure names the case only: a column can hold a number.
+	for _, c := range []struct {
+		name string
+		src  any
+		want error
+		text string
+	}{
+		{"a column of spaces", "   ", rrn.ErrInvalidLength, ""},
+		{"a wrong check digit", wrongCheck(d), rrn.ErrInvalidChecksum, ""},
+		{"an int column", 123456789, nil, "rrn: cannot scan a int into Number"},
+		{"a bool column", true, nil, "rrn: cannot scan a bool into Number"},
+	} {
 		keep := n
-		if err := keep.Scan(src); err == nil {
-			t.Errorf("Scan of a %T succeeded", src)
+		err := keep.Scan(c.src)
+		if (c.want != nil && err != c.want) || (c.text != "" && (err == nil || err.Error() != c.text)) {
+			t.Errorf("Scan of %s did not give the error the guide describes", c.name)
 		}
 		if keep != n {
-			t.Errorf("Scan of a %T changed the number", src)
+			t.Errorf("Scan of %s changed the number", c.name)
 		}
 	}
 }
@@ -595,7 +610,7 @@ func TestSQL(t *testing.T) {
 func TestMustParse(t *testing.T) {
 	n := aNumber(t)
 	if got := rrn.MustParse(n.HumanFormat()); got != n {
-		t.Errorf("MustParse gave %s", got.Digits())
+		t.Error("MustParse gave another number")
 	}
 	// The panic value is a string: a fixed prefix and the message of the
 	// error Parse gives. It is held to what Parse gives and, on its own, to

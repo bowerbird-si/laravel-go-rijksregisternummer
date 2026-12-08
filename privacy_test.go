@@ -141,7 +141,8 @@ func TestParseDigitsTakesDigitsOnly(t *testing.T) {
 
 // TestScanNamesTheKindNotTheValue: Scan's error for a value it cannot read
 // names the kind of the value, never the value. A struct tag, a string or a
-// number can hold anything.
+// number can hold anything. The failure names the kind only: an error that
+// named its input would print it here.
 func TestScanNamesTheKindNotTheValue(t *testing.T) {
 	type tagged struct {
 		Field int `json:"not-a-number-marker"`
@@ -150,7 +151,7 @@ func TestScanNamesTheKindNotTheValue(t *testing.T) {
 	before := n
 	err := n.Scan(tagged{})
 	if err == nil || err.Error() != "rrn: cannot scan a struct into Number" {
-		t.Fatalf("Scan of a struct gave %v, want the kind and nothing else", err)
+		t.Fatal("Scan of a struct did not give the error of its kind, and nothing else")
 	}
 	if strings.Contains(err.Error(), "not-a-number-marker") {
 		t.Error("Scan's error contains the value")
@@ -159,12 +160,17 @@ func TestScanNamesTheKindNotTheValue(t *testing.T) {
 		t.Error("Scan changed n on an error")
 	}
 	for _, tc := range []struct {
-		source any
 		kind   string
-	}{{123, "int"}, {1.5, "float64"}, {true, "bool"}, {[]int{1}, "slice"}, {map[string]int{}, "map"}, {complex(1, 2), "complex128"}} {
-		err := (&rrn.Number{}).Scan(tc.source)
-		if err == nil || err.Error() != "rrn: cannot scan a "+tc.kind+" into Number" {
-			t.Errorf("Scan of a %s gave %v", tc.kind, err)
+		source any
+	}{
+		{"int", 123}, {"int8", int8(1)}, {"int16", int16(1)}, {"int32", int32(1)}, {"int64", int64(1)},
+		{"uint", uint(1)}, {"uint8", uint8(1)}, {"uint16", uint16(1)}, {"uint32", uint32(1)}, {"uint64", uint64(1)},
+		{"uintptr", uintptr(1)}, {"float32", float32(1.5)}, {"float64", 1.5},
+		{"complex64", complex64(1 + 2i)}, {"complex128", complex(1, 2)}, {"bool", true},
+		{"slice", []int{1}}, {"map", map[string]int{}}, {"func", func() {}}, {"chan", make(chan int)}, {"ptr", &n},
+	} {
+		if err := (&rrn.Number{}).Scan(tc.source); err == nil || err.Error() != "rrn: cannot scan a "+tc.kind+" into Number" {
+			t.Errorf("Scan of a %s did not give the error of its kind, and nothing else", tc.kind)
 		}
 	}
 }
