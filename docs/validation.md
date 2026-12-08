@@ -39,21 +39,24 @@ app, err := laravel.New(laravel.Options{
 })
 ```
 
-The other fields are still flashed; the person types the number again. `DontFlash` keeps a field's
-value out of the old input the session holds. It does not keep the errors out of the session: a failed
-browser form flashes them too, each under its field's path. So a number used as a key of a map, as in a
-batch form, is in the session in that path, and comes back in the 422 as the key of an entry under
-`errors`.
+The name field of that form is still flashed, and every other field that can be: the framework never
+flashes a password field and the top-level `_form`. `DontFlash` keeps a field's value out of the old
+input the session holds, and nothing more:
+
+- The errors are flashed too, each under its field's path. So a number used as a key of a map, as in
+  a batch form, is in the session in that path, and comes back in the 422 of a form, or in the 400 of
+  a filter bound with `QueryInto`, as the key of an entry under `errors`.
+- A field listed under a map, as `payments.*.national_number` is, keeps its value out and leaves the
+  map around it in the old input, the key with it. To keep the key out too, list the map: `payments`.
 
 The rules' default messages are fixed text: they name no field and no value, because a field inside a
 map is named by a key that was submitted. A message you write can name it: `:attribute` is the field's
 label, and a field without one gets a label the framework makes from its path, which holds a submitted
 map key. So keep the `Message` texts you write fixed too. Keep numbers out of field names, map keys and
-labels as well: the framework puts the field's label, which comes from any of the three, into the
-messages of its own rules.
+labels as well: a rule of the framework's can name the field by its label.
 
 `DontFlash` does not keep the number out of a browser's history or out of an access log: a query string
-is stored in both. Send the number in a request body.
+can be stored in both. Send the number in a request body.
 
 ## Walkthrough
 
@@ -123,21 +126,26 @@ A label goes into messages only. Under `errors`, a field is named by its path, w
 without: the field above is `national_number` there.
 
 The label the framework makes is the path in lowercase words: `national_number` reads "national number"
-and `LastName` reads "last name". A path with a segment that is a whole number in it keeps every segment
-as it is written: `items.0.national_number` reads "items.0.national_number", and so does
-`groups.guest.0.national_number`, word in it or not. A digit inside a word is not a number:
-`payments.room2.national_number` reads "payments.room2.national number".
+and `LastName` reads "last name". A path with a segment that is digits only, and not more than fits in
+64 bits, keeps every segment as it is written: `items.0.national_number` reads "items.0.national_number",
+and so does `groups.guest.0.national_number`, word in it or not. A digit inside a word is no such a
+segment: `payments.room2.national_number` reads "payments.room2.national number".
 
 The path of a field inside a map holds the key that was submitted, so the label does too. That is why
-a message of your own should be fixed text, as the defaults are, or give the field a label: one that
-names the field carries a submitted key into the response and into the session's errors.
+a message of your own should be fixed text, as the defaults are. A label is not enough. It goes in as
+it is, for `:attribute` of its own field only. The other placeholders of the message still name a
+submitted key, and a rule of the framework's can name another field by the label made from its path:
+with the key `007`, a label of `fixed label`, and the message "Item :index, :position, :ATTRIBUTE,
+:attribute.", the field gets two messages: "Item 007, 8, FIXED LABEL, fixed label." from the rule, and
+"The fixed label field must match payments.007.other." from the framework's `Same` rule.
 
 `:attribute` is replaced in the message, and the label goes in as it is: a `:attribute` written in a
 label is not replaced again. The other placeholders are filled in as well, each with its own meaning.
 `:Attribute` and `:ATTRIBUTE` are the label with a capital first letter and in capitals. `:index` and
-`:position` are the field's place in a list, counted from 0 and from 1; the framework takes a map key
-that is a whole number for an index, so those two name a submitted key too. Outside a list, and under
-a key that is not a whole number, they stay as written.
+`:position` come from the first of the field's keys and indices that reads as an integer, a sign
+allowed: `:index` is that key as it was sent, and `:position` is that number plus one. A key that is
+not an integer gives neither: under `guest` both stay as written. In a list inside a map, a key that
+is an integer comes before the index: under `groups.007.0`, `:index` is `007` and `:position` is `8`.
 
 ## Optional fields
 

@@ -36,7 +36,8 @@ bytes and the error is `rrn.ErrInvalidLength`.
 most likely.
 
 **Fix.** Ask for the number again. `ErrInvalidDate`, `ErrInvalidMonth` and `ErrSequenceOutOfRange`
-mean something else: the digits are consistent, but no number is like that.
+mean something else: the check digits match, but the value fails the package's format checks. The next
+entry is about a number the register gives and the package rejects that way.
 
 ## `rrn.ErrInvalidDate` for a bisnummer with a known month and a day above 31
 

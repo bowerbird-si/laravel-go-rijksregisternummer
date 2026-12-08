@@ -43,7 +43,8 @@ design is shared with laravel-rust-rijksregisternummer, which owns the test fixt
   `TestTypedFieldInARequest`). Their default messages are fixed text, the same for every field:
   a field inside a map is named by a key that was submitted, and a message that named the field
   would carry it, as the label the framework makes from the path when the field has none, and
-  through `:index` and `:position` for a key that is a number
+  through `:index` and `:position`, which come from the first of the path's keys and indices that
+  reads as an integer, a fixed label or not
   (`rrnrule/rule_test.go::TestANumberAsAMapKeyIsInNoMessage`, `TestMessages`,
   `TestALabelIsInMessagesOnly`, `TestTheFrameworksPlaceholders`).
 - **Query filters.** With `QueryInto`, `Any` fails a typed default as soon as the query has a parameter,
@@ -85,9 +86,10 @@ design is shared with laravel-rust-rijksregisternummer, which owns the test fixt
   browser history, and error bags: the guide says to send a number in a request body, to keep it out of
   flashed input with `DontFlash`, and out of field names, map keys and labels. `DontFlash` keeps a
   field's value out of the old input only: the errors of a failed browser form are flashed under each
-  field's path (`rrnrule/rule_test.go::TestAFailedBrowserFormFlashesTheErrors`). The framework names
-  a field by its path under `errors`, and puts its label, set or made from its path, into the
-  messages of its own rules and of any message with `:attribute`.
+  field's path, and the map around a listed field stays in the old input, its keys with it
+  (`rrnrule/rule_test.go::TestAFailedBrowserFormFlashesTheErrors`). The framework names a field by
+  its path under `errors`, and a rule of its own can name the field by its label, set or made from
+  its path, as can any message with `:attribute`.
 - **Issuance.** The package checks the format the pinned PHP package checks. It does not know whether the
   register assigned a number, and it does not check every number the register's own rules describe.
 
