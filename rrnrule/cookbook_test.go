@@ -97,8 +97,7 @@ func TestCookbookRegistration(t *testing.T) {
 	assertRedirectsTo(t, res, "/register", "the cookbook's failed form")
 	s := flashed(t, res)
 	assertFlashedErrors(t, s, "the cookbook's failed form", "", "national_number", digitsMessage)
-	assertOldInput(t, s, "the cookbook's failed form", "name", "Jane")
-	assertOldInput(t, s, "the cookbook's failed form", "national_number", nil)
+	assertOldInputIs(t, s, "the cookbook's failed form", object{"name": "Jane"})
 }
 
 func TestCookbookFilter(t *testing.T) {

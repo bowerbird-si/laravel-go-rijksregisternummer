@@ -364,6 +364,8 @@ func newTestAppFlashing(t *testing.T, dontFlash ...string) *laraveltest.Client {
 				route.Post("/placeholders-groups", func(r *web.Request) *web.Response { return ok[placeholdersGroupsForm](r) })
 				route.Post("/labeled-placeholders-batch", func(r *web.Request) *web.Response { return ok[labeledPlaceholdersBatch](r) })
 				route.Post("/other-labeled-batch", func(r *web.Request) *web.Response { return ok[otherLabeledBatch](r) })
+				route.Post("/position-label-batch", func(r *web.Request) *web.Response { return ok[positionLabelBatch](r) })
+				route.Post("/fixed-position-label-batch", func(r *web.Request) *web.Response { return ok[fixedPositionLabelBatch](r) })
 				// A filter with a map (TestQueryIntoWithAMap).
 				route.Get("/required-map-filter", requiredMapFilterResponse)
 				route.Get("/optional-map-filter", optionalMapFilterResponse)
@@ -552,18 +554,19 @@ func flashed(t *testing.T, res *webtest.Response) *session.Session {
 	return sent.Request.Session()
 }
 
-// present stands, in assertOldInput, for any value.
-var present = &struct{}{}
+// object is a map as the session decodes it.
+type object = map[string]any
 
-// assertOldInput fails the test unless the old input at path holds want: nil
-// for nothing, and present for anything. The failure names the case only:
-// old input is a submitted value under a submitted key.
-func assertOldInput(t *testing.T, s *session.Session, name, path string, want any) {
+// assertOldInputIs fails the test unless the old input in the session is
+// want, the whole of it: no key more, and under each key nothing more. The
+// failure names the case only: old input is what was submitted. "_old_input"
+// is the session's key for the old input, which the framework does not
+// export.
+func assertOldInputIs(t *testing.T, s *session.Session, name string, want object) {
 	t.Helper()
-	got, ok := s.OldInput(path)
-	right := (want == nil && !ok) || (want == present && ok) || (want != nil && want != present && ok && got == want)
-	if !right {
-		t.Errorf("%s: the old input is not what the guide says", name)
+	got, _ := s.Value[object]("_old_input")
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("%s: the old input in the session is not what the guide says, as a whole", name)
 	}
 }
 
@@ -638,6 +641,42 @@ type labeledPlaceholdersBatch struct {
 	Payments map[string]labeledPlaceholdersForm `json:"payments"`
 }
 
+// positionLabelForm has a label with the position placeholders in it, a
+// message with each form of :attribute, and a rule of the framework's that
+// names another field.
+type positionLabelForm struct {
+	NationalNumber string `json:"national_number"`
+	Other          string `json:"other"`
+}
+
+func (f *positionLabelForm) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.NationalNumber, rule.Required, rrnrule.Any().Message("Item :index, :position, :Attribute, :ATTRIBUTE, :attribute."), rule.Same(&f.Other)).Label("row :index/:position :attribute"),
+	)
+}
+
+// positionLabelBatch has a map of positionLabelForm.
+type positionLabelBatch struct {
+	Payments map[string]positionLabelForm `json:"payments"`
+}
+
+// fixedPositionLabelForm has a label with the position placeholders in it,
+// and a message with :attribute only.
+type fixedPositionLabelForm struct {
+	NationalNumber string `json:"national_number"`
+}
+
+func (f *fixedPositionLabelForm) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.NationalNumber, rule.Required, rrnrule.Any().Message("Check the :attribute.")).Label("fixed :index at :position"),
+	)
+}
+
+// fixedPositionLabelBatch has a map of fixedPositionLabelForm.
+type fixedPositionLabelBatch struct {
+	Payments map[string]fixedPositionLabelForm `json:"payments"`
+}
+
 // otherLabeledForm is labeledPlaceholdersForm with a label on the other field
 // too.
 type otherLabeledForm struct {
@@ -697,13 +736,14 @@ func TestModesAndHTTPForms(t *testing.T) {
 	assertRedirectsTo(t, res, "/register", "a failed browser form")
 	s := flashed(t, res)
 	assertFlashedErrors(t, s, "a failed browser form", "", "national_number", digitsMessage)
-	assertOldInput(t, s, "a failed browser form", "name", "Jane")
-	assertOldInput(t, s, "a failed browser form", "national_number", nil)
+	assertOldInputIs(t, s, "a failed browser form", object{"name": "Jane"})
 	// A blank number is skipped by the rule, and rule.Required catches it:
 	// that is what rule.Required is for, as the guide says.
 	res = client.From("/register").Post("/register", url.Values{"name": {"Jane"}, "national_number": {"   "}})
 	assertRedirectsTo(t, res, "/register", "a blank number")
-	assertFlashedErrors(t, flashed(t, res), "a blank number", "", "national_number", "The national number field is required.")
+	s = flashed(t, res)
+	assertFlashedErrors(t, s, "a blank number", "", "national_number", "The national number field is required.")
+	assertOldInputIs(t, s, "a blank number", object{"name": "Jane"})
 }
 
 func TestOptionalSometimesAndNonStringInputs(t *testing.T) {
@@ -1032,11 +1072,12 @@ func TestALabelIsInMessagesOnly(t *testing.T) {
 // path's keys and indices that reads as an integer: :index is that key as it
 // was sent, and :position that number plus one. A path with a segment that is
 // digits only, up to what fits in 64 bits, stays as it is, every segment of
-// it; a digit inside a word is no such segment. A label goes in as it is, and
-// covers :attribute of its own field only: the position placeholders, and
-// another field's label in a rule of the framework's, still carry a submitted
-// key. None of this is the package's doing: the test holds what the
-// validation guide says of it.
+// it; a digit inside a word is no such segment. A label goes in with :index
+// and :position replaced in it, and a :attribute written in it as it is, and
+// covers :attribute of its own field only: the position placeholders, in the
+// message or in a label, and another field's label in a rule of the
+// framework's, still carry a submitted key. None of this is the package's
+// doing: the test holds what the validation guide says of it.
 func TestTheFrameworksPlaceholders(t *testing.T) {
 	client := newTestApp(t)
 	// Keys too large for this or that are built here, not written out: a
@@ -1109,7 +1150,31 @@ func TestTheFrameworksPlaceholders(t *testing.T) {
 		assertRejected(t, res, 422, c.name, c.path, c.message)
 	}
 
-	// A label goes in as it is.
+	// A label you set goes in with :index and :position replaced in it, under
+	// a key that is a number, and a :attribute written in it as it is. The
+	// label then fills :attribute, :Attribute and :ATTRIBUTE; with a key that
+	// is a word the placeholders stay, and are cased with the label.
+	for _, c := range []struct{ name, key, first, other string }{
+		{"a label with the positions, under a key that is a number", "007",
+			"Item 007, 8, Row 007/8 :attribute, ROW 007/8 :ATTRIBUTE, row 007/8 :attribute.", "The row 007/8 :attribute field must match payments.007.other."},
+		{"a label with the positions, under a key that is a word", "guest",
+			"Item :index, :position, Row :index/:position :attribute, ROW :INDEX/:POSITION :ATTRIBUTE, row :index/:position :attribute.", "The row :index/:position :attribute field must match payments.guest.other."},
+	} {
+		res := client.PostBody("/api/position-label-batch", "application/json", []byte(`{"payments":{"`+c.key+`":{"national_number":"bad"}}}`))
+		assertRejection(t, res, 422, c.name, rejection{
+			Message: c.first + " (and 1 more error)",
+			Errors:  map[string][]string{"payments." + c.key + ".national_number": {c.first, c.other}},
+		})
+	}
+	// So a message with :attribute alone carries the key when the label holds
+	// the positions.
+	assertRejected(t, client.PostBody("/api/fixed-position-label-batch", "application/json", []byte(`{"payments":{"007":{"national_number":"bad"}}}`)), 422,
+		"a label with the positions and a message without them, under a key that is a number",
+		"payments.007.national_number", "Check the fixed 007 at 8.")
+	assertRejected(t, client.PostBody("/api/fixed-position-label-batch", "application/json", []byte(`{"payments":{"guest":{"national_number":"bad"}}}`)), 422,
+		"the same label under a key that is a word", "payments.guest.national_number", "Check the fixed :index at :position.")
+
+	// A :attribute written in a label goes in as it is.
 	ctx := context.Background()
 	form := anyForm{NationalNumber: "invalid"}
 	errs, err := validation.Validate(ctx, &form, rule.Field(&form.NationalNumber, rrnrule.Any().Message("Check the :attribute.")).Label("literal :attribute"))
@@ -1117,7 +1182,7 @@ func TestTheFrameworksPlaceholders(t *testing.T) {
 		t.Fatal("Validate itself failed, before it judged the field")
 	}
 	if !oneFieldError(errs, "national_number", "Check the literal :attribute.") {
-		t.Error("a label with a placeholder written in it did not go in as it is")
+		t.Error("a label with :attribute written in it did not keep it as it is")
 	}
 
 	// A label covers :attribute of its own field only: the position
@@ -1145,13 +1210,11 @@ func TestTheFrameworksPlaceholders(t *testing.T) {
 // its field's path. So a submitted map key reaches the session in the old
 // input and in the errors, and a message that names the field reaches it
 // with them: the guide says to keep numbers out of map keys, and to write
-// fixed messages. The failures name the case only: old input is a submitted
-// value under a submitted key.
+// fixed messages. The old input is compared whole, and the failures name
+// the case only: old input is what was submitted.
 func TestAFailedBrowserFormFlashesTheErrors(t *testing.T) {
 	const (
 		leaf     = "payments." + digits + ".national_number"
-		sibling  = "payments." + digits + ".label"
-		key      = "payments." + digits
 		named    = "Check the payments." + digits + ".national_number."
 		underAny = "payments.*.national_number"
 	)
@@ -1169,10 +1232,14 @@ func TestAFailedBrowserFormFlashesTheErrors(t *testing.T) {
 	}
 
 	// The application lists the field of its own form only: the value under
-	// the map is flashed too. The errors are flashed beside it.
+	// the map is flashed too, with the map and its key. The errors are
+	// flashed beside it.
 	const own = "the top-level field listed only"
 	s := flashed(t, post("/message-batch", "national_number"))
-	assertOldInput(t, s, own, leaf, "bad")
+	assertOldInputIs(t, s, own, object{
+		"name": "Jane", "account_password": "not-a-number",
+		"payments": object{digits: object{"national_number": "bad", "label": "ok"}},
+	})
 	assertFlashedErrors(t, s, own, "", leaf, named)
 
 	// With the leaf's path under any key listed, the value stays out of the
@@ -1180,23 +1247,17 @@ func TestAFailedBrowserFormFlashesTheErrors(t *testing.T) {
 	// key. The errors do not stay out of the session.
 	s = flashed(t, post("/message-batch", "national_number", underAny))
 	const anyKey = "the leaf under any key"
-	assertOldInput(t, s, anyKey, leaf, nil)
-	assertOldInput(t, s, anyKey, key, present)
-	assertOldInput(t, s, anyKey, sibling, "ok")
-	assertOldInput(t, s, anyKey, "name", "Jane")
-	assertOldInput(t, s, anyKey, "password", nil)
-	assertOldInput(t, s, anyKey, "password_confirmation", nil)
-	assertOldInput(t, s, anyKey, "current_password", nil)
-	assertOldInput(t, s, anyKey, "account_password", "not-a-number")
+	assertOldInputIs(t, s, anyKey, object{
+		"name": "Jane", "account_password": "not-a-number",
+		"payments": object{digits: object{"label": "ok"}},
+	})
 	assertFlashedErrors(t, s, anyKey, "", leaf, named)
 
 	// With the whole map listed, nothing of it is flashed. The errors still
 	// are, with the default message.
 	s = flashed(t, post("/batch", "national_number", "payments"))
 	const whole = "the whole map listed"
-	assertOldInput(t, s, whole, "payments", nil)
-	assertOldInput(t, s, whole, leaf, nil)
-	assertOldInput(t, s, whole, "name", "Jane")
+	assertOldInputIs(t, s, whole, object{"name": "Jane", "account_password": "not-a-number"})
 	assertFlashedErrors(t, s, whole, "", leaf, anyMessage)
 
 	// The framework keeps three field names out of the old input itself,
@@ -1206,8 +1267,10 @@ func TestAFailedBrowserFormFlashesTheErrors(t *testing.T) {
 	form.Set("_form", "batch")
 	s = flashed(t, post("/batch", "national_number"))
 	const framework = "the framework's own exclusions"
-	assertOldInput(t, s, framework, "password", nil)
-	assertOldInput(t, s, framework, "_form", nil)
+	assertOldInputIs(t, s, framework, object{
+		"name": "Jane", "account_password": "not-a-number",
+		"payments": object{digits: object{"national_number": "bad", "label": "ok"}},
+	})
 	assertFlashedErrors(t, s, framework, "batch", leaf, anyMessage)
 
 	// Under a map key it is the same: the three names are left out there too,
@@ -1222,20 +1285,22 @@ func TestAFailedBrowserFormFlashesTheErrors(t *testing.T) {
 	}
 	s = flashed(t, newTestAppFlashing(t, "national_number", underAny).From("/register").Post("/message-batch", deep))
 	const nested = "the framework's exclusions under a map key"
-	for _, field := range []string{"password", "password_confirmation", "current_password"} {
-		assertOldInput(t, s, nested, "payments."+digits+"."+field, nil)
-	}
-	assertOldInput(t, s, nested, "payments."+digits+".account_password", "not-a-number")
-	assertOldInput(t, s, nested, "payments."+digits+"._form", "deep-bag")
+	assertOldInputIs(t, s, nested, object{
+		"payments": object{digits: object{"_form": "deep-bag", "account_password": "not-a-number"}},
+	})
 	assertFlashedErrors(t, s, nested, "", leaf, named)
 
 	// A bag the validation that fails names with ValidateIn is used whatever
-	// _form says, so the name a visitor submits reaches no bag.
+	// _form says, so the name a visitor submits reaches no bag, nor the old
+	// input.
 	form.Set("_form", "submitted-bag")
 	s = flashed(t, post("/register-in", "national_number"))
 	const chosen = "a bag the failing validation names"
 	assertFlashedErrors(t, s, chosen, "fixed-bag", "national_number", "The national number field is required.")
-	assertOldInput(t, s, chosen, "_form", nil)
+	assertOldInputIs(t, s, chosen, object{
+		"name": "Jane", "account_password": "not-a-number",
+		"payments": object{digits: object{"national_number": "bad", "label": "ok"}},
+	})
 
 	// Each validation on a request sets the bag anew. A validation that names
 	// none, after one that named one, hands the errors to _form's choice.
@@ -1244,7 +1309,9 @@ func TestAFailedBrowserFormFlashesTheErrors(t *testing.T) {
 	assertFlashedErrors(t, s, anew, "submitted-bag", "national_number", "The national number field is required.")
 
 	// _form names a bag only when it is a string at the top: empty, or a
-	// list, it leaves the errors in the default bag, which is named default.
+	// list, it leaves the errors in the default bag. "default" is written
+	// out: it is the name the guide documents, not one taken from the
+	// framework.
 	for _, c := range []struct{ name, key, value string }{
 		{"an empty _form", "_form", ""},
 		{"a _form that is not a string", "_form[0]", "list-bag"},
@@ -1252,18 +1319,23 @@ func TestAFailedBrowserFormFlashesTheErrors(t *testing.T) {
 		plain := url.Values{"name": {"Jane"}, "national_number": {"nope"}}
 		plain.Set(c.key, c.value)
 		s = flashed(t, newTestAppFlashing(t, "national_number").From("/register").Post("/register", plain))
-		assertFlashedErrors(t, s, c.name, session.DefaultBag, "national_number", digitsMessage)
+		assertFlashedErrors(t, s, c.name, "default", "national_number", digitsMessage)
 	}
 
 	// A failure that named no bag and found no _form takes the bag that is
 	// current when the response is written: the default bag when the handler
-	// returns it at once, as the guide's handler does, and the bag of a later
-	// validation when the handler keeps it that long.
+	// returns it at once, as the handler in the walkthrough does, and the bag
+	// of a later validation when the handler keeps it that long. A failure
+	// that found a _form keeps the bag it named, whatever runs before it is
+	// returned.
 	bare := url.Values{"name": {"Jane"}}
 	s = flashed(t, newTestAppFlashing(t, "national_number").From("/register").Post("/register", bare))
-	assertFlashedErrors(t, s, "a failure returned at once", session.DefaultBag, "national_number", "The national number field is required.")
+	assertFlashedErrors(t, s, "a failure returned at once", "default", "national_number", "The national number field is required.")
+	assertOldInputIs(t, s, "a failure returned at once", object{"name": "Jane"})
 	s = flashed(t, newTestAppFlashing(t, "national_number").From("/register").Post("/register-saved", bare))
 	assertFlashedErrors(t, s, "a failure returned after another validation", "after", "national_number", "The national number field is required.")
+	s = flashed(t, newTestAppFlashing(t, "national_number").From("/register").Post("/register-saved", url.Values{"name": {"Jane"}, "_form": {"original"}}))
+	assertFlashedErrors(t, s, "a failure that named a bag, returned after another validation", "original", "national_number", "The national number field is required.")
 
 	// The same exclusions inside a list: the three names are left out of
 	// every map of it, and nothing else is.
@@ -1279,13 +1351,14 @@ func TestAFailedBrowserFormFlashesTheErrors(t *testing.T) {
 	}
 	s = flashed(t, newTestAppFlashing(t, "national_number", underAny).From("/register").Post("/message-batch", inList))
 	const inAList = "the framework's exclusions inside a list"
-	for _, path := range []string{"items.0.password", "items.0.password_confirmation", "items.0.current_password", "items.1.password"} {
-		assertOldInput(t, s, inAList, path, nil)
-	}
-	assertOldInput(t, s, inAList, "items.0.account_password", "not-a-number")
-	assertOldInput(t, s, inAList, "items.0._form", "list-bag")
-	assertOldInput(t, s, inAList, "items.1.label", "ok")
-	assertFlashedErrors(t, s, inAList, session.DefaultBag, leaf, named)
+	assertOldInputIs(t, s, inAList, object{
+		"payments": object{digits: object{}},
+		"items": []any{
+			object{"_form": "list-bag", "account_password": "not-a-number"},
+			object{"label": "ok"},
+		},
+	})
+	assertFlashedErrors(t, s, inAList, "", leaf, named)
 }
 
 // ContactFilter is the optional field of the validation guide.

@@ -318,7 +318,7 @@ func textOf(t *testing.T, c conformanceCase) (text string, pattern string) {
 		Pattern string  `json:"pattern"`
 	}
 	if err := json.Unmarshal(c.Input, &input); err != nil {
-		t.Fatalf("case %q: input is neither text nor an object: %s", c.ID, c.Input)
+		t.Fatalf("case %q: input is neither text nor an object", c.ID)
 	}
 	if input.Value != nil {
 		text = *input.Value

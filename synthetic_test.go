@@ -65,7 +65,7 @@ import (
 //     with "// privacy-scan: makes no number", gives the number of calls it
 //     excuses and the reason. The marker counts only as a comment of the Go
 //     code, not as text in a string, and its count must be the number of
-//     calls on its line that it can excuse: a call written in a string is
+//     calls starting on its line that it can excuse: a call written in a string is
 //     never excused. In a file that is not Go it has no authority, and the
 //     text a symbolic link points to is not Go code, whatever the link's
 //     name.

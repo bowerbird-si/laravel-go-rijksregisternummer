@@ -19,28 +19,31 @@ import (
 	"github.com/bowerbird-si/laravel-go-rijksregisternummer/rrnrule"
 )
 
-// shown returns got when it is the line the example shows, and a fixed line
-// otherwise. Go prints what an example got when it differs from its output,
-// and a message can hold what was submitted.
-func shown(got, want string) string {
-	if got != want {
-		return "(not the line the example shows)"
-	}
-	return got
+// rejected reports whether validating the form returned no error and one
+// field error, for the number, with the rule's default message. The example
+// shows a line only then: Go prints what an example got when it differs
+// from its output, and a message can hold what was submitted.
+func rejected(err error, errs validation.Errors) bool {
+	const message = "This field must be an 11-digit national register number."
+	return err == nil && oneFieldError(errs, "national_number", message)
 }
 
 func ExampleDigits() {
 	form := RegistrationForm{Name: "Jane", NationalNumber: "93.09.17-003.77"}
-	errs, _ := validation.Validate(context.Background(), &form)
-	fmt.Println("valid:", len(errs) == 0)
+	errs, err := validation.Validate(context.Background(), &form)
+	if !rejected(err, errs) {
+		fmt.Println("(not the line the example shows)")
+		return
+	}
+	fmt.Println("valid: false")
 
 	form = RegistrationForm{Name: "Jane", NationalNumber: "93091700378"}
-	errs, _ = validation.Validate(context.Background(), &form)
-	line := "no message for the field"
-	if messages := errs.Messages("national_number"); len(messages) == 1 {
-		line = messages[0]
+	errs, err = validation.Validate(context.Background(), &form)
+	if !rejected(err, errs) {
+		fmt.Println("(not the line the example shows)")
+		return
 	}
-	fmt.Println(shown(line, "This field must be an 11-digit national register number."))
+	fmt.Println("This field must be an 11-digit national register number.")
 	// Output:
 	// valid: false
 	// This field must be an 11-digit national register number.
