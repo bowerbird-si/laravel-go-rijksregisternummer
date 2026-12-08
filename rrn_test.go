@@ -207,6 +207,26 @@ func TestParseDigitsReportsWhy(t *testing.T) {
 			}
 		})
 	}
+	// A bisnummer with a known month and a day above 31 is no number, in
+	// both bands: the month digits 21 to 32 and 41 to 52 are January to
+	// December. With an unknown month, 00, 20, 40 or 60, any day digits from
+	// 00 to 99 are a number's, as the security guide says.
+	for _, first := range []int{20, 40} {
+		for month := first + 1; month <= first+12; month++ {
+			for _, day := range []int{32, 62, 99} {
+				if _, err := rrn.ParseDigits(craft(yy+two(month)+two(day)+seq, later)); !errors.Is(err, rrn.ErrInvalidDate) {
+					t.Errorf("a bisnummer of month digits %d with day digits %d: ParseDigits gave %v, want rrn.ErrInvalidDate", month, day, err)
+				}
+			}
+		}
+	}
+	for _, month := range []int{0, 20, 40, 60} {
+		for day := 0; day < 100; day++ {
+			if _, err := rrn.ParseDigits(craft(yy+two(month)+two(day)+seq, later)); err != nil {
+				t.Fatalf("month digits %d with day digits %d is no number: %v", month, day, err)
+			}
+		}
+	}
 
 	// 29 February is a date in 2096, with the 2000s check digits.
 	if _, err := rrn.ParseDigits(craft("960229"+seq, true)); err != nil {
