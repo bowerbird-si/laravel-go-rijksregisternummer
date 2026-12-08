@@ -77,11 +77,12 @@ func Digits() Rule { return Rule{mode: modeDigits} }
 
 // Message returns a copy of r that reports text instead of its default
 // message. An empty text keeps the default. The framework replaces the
-// placeholders of the message, in one pass, and puts a label in as it is:
-// :attribute is the field's label, or, when it has none, a label it makes
-// from the path, which holds the submitted key of a map. :index and
-// :position come from the first of the field's keys and indices that reads
-// as an integer, a fixed label or not. So write fixed text there too.
+// placeholders of the message, in one pass, with a label in which :index and
+// :position are replaced first: :attribute is the field's label, or, when it
+// has none, a label it makes from the path, which holds the submitted key of
+// a map. :index and :position come from the first of the field's keys and
+// indices that reads as an integer, in a label you set or not. So write
+// fixed text there too, and keep the positions out of labels.
 func (r Rule) Message(text string) Rule {
 	r.message = text
 	return r

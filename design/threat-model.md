@@ -44,7 +44,7 @@ design is shared with laravel-rust-rijksregisternummer, which owns the test fixt
   a field inside a map is named by a key that was submitted, and a message that named the field
   would carry it, as the label the framework makes from the path when the field has none, and
   through `:index` and `:position`, which come from the first of the path's keys and indices that
-  reads as an integer, a fixed label or not
+  reads as an integer, in a message or in a label you set
   (`rrnrule/rule_test.go::TestANumberAsAMapKeyIsInNoMessage`, `TestMessages`,
   `TestALabelIsInMessagesOnly`, `TestTheFrameworksPlaceholders`, `TestQueryIntoWithAMap`).
 - **Query filters.** With `QueryInto`, `Any` fails a typed default as soon as the query has a parameter,

@@ -45,10 +45,11 @@ top-level `_form`; a field with another name is flashed like any other. The erro
 are flashed in the bag that validation names, as `ValidateIn` does. A validation that names no bag, as
 `Validate` does, takes the bag a top-level `_form` names, and a visitor chooses that value. With `_form`
 missing, empty or not a string, the failure takes the bag that is current when the response is written:
-the default bag, which is named `default`, when the handler returns the failure at once, as the one
-above does. Each validation on a request sets the bag anew: name the bag on the validation that can
-fail, with a fixed word, and return its failure before another validation runs. `DontFlash` keeps a
-field's value out of the old input the session holds, and nothing more:
+the default bag, which is named `default`, when the handler returns the failure at once, as the
+handler in the walkthrough below does. Each validation on a request sets the bag anew: name the bag
+on the validation that can fail, with a fixed word, and return its failure before another
+validation runs. `DontFlash` keeps a field's value out of the old input the session holds, and
+nothing more:
 
 - The errors are flashed too, each under its field's path. So a number used as a key of a map, as in
   a batch form, is in the session in that path, and comes back in the 422 of a form, or in the 400 of
@@ -60,7 +61,8 @@ The rules' default messages are fixed text: they name no field and no value, bec
 map is named by a key that was submitted. A message you write can name it: `:attribute` is the field's
 label, and a field without one gets a label the framework makes from its path, which holds a submitted
 map key. So keep the `Message` texts you write fixed too. Keep numbers out of field names, map keys and
-labels as well: a rule of the framework's can name the field by its label.
+labels as well: `:index` and `:position` written in a label are replaced in the label, and a rule of
+the framework's can name the field by its label.
 
 `DontFlash` does not keep the number out of a browser's history or out of an access log: a query string
 can be stored in both. Send the number in a request body.
@@ -141,25 +143,28 @@ segment: `payments.room2.national_number` reads "payments.room2.national number"
 The path of a field inside a map holds the key that was submitted, and so does the label the framework
 makes from that path, in lowercase words or as the path is written. That is why a message of your own
 should be fixed text, as the defaults are. A label you set is not enough. It replaces the label the
-framework would have made, for `:attribute`, `:Attribute` and `:ATTRIBUTE` alike, and goes in as it is,
-for `:attribute` of its own field only. The other placeholders of the message still name a submitted
-key, a numeric one included, and a rule of the framework's can name another field, by the label set on
-that field or made from its path: with the key `007`, a label of `fixed label`, and the message "Item
-:index, :position, :ATTRIBUTE, :attribute.", the field gets two messages, "Item 007, 8, FIXED LABEL,
-fixed label." from the rule and "The fixed label field must match payments.007.other." from the
-framework's `Same` rule; with a label of `the other field` on the other field, the second ends in that
-label. The message at the top of the 422 is the field's first message, with a count of the others:
-"Item 007, 8, FIXED LABEL, fixed label. (and 1 more error)".
+framework would have made, for `:attribute`, `:Attribute` and `:ATTRIBUTE` alike, and it is for
+`:attribute` of its own field only. But `:index` and `:position` written in a label are replaced in the
+label first, with the submitted key: a label of `fixed :index at :position`, under the key `007`, goes
+in as `fixed 007 at 8`. A `:attribute` written in a label stays as it is. The other placeholders of the
+message still name a submitted key, a numeric one included, and a rule of the framework's can name
+another field, by the label set on that field or made from its path: with the key `007`, a label of
+`fixed label`, and the message "Item :index, :position, :ATTRIBUTE, :attribute.", the field gets two
+messages, "Item 007, 8, FIXED LABEL, fixed label." from the rule and "The fixed label field must match
+payments.007.other." from the framework's `Same` rule; with a label of `the other field` on the other
+field, the second ends in that label. The message at the top of the 422 is the field's first message,
+with a count of the others: "Item 007, 8, FIXED LABEL, fixed label. (and 1 more error)".
 
-`:attribute` is replaced in the message, and the label goes in as it is: a `:attribute` written in a
-label is not replaced again. The other placeholders are filled in as well, each with its own meaning.
-`:Attribute` and `:ATTRIBUTE` are the label with a capital first letter and in capitals. `:index` and
-`:position` come from the first of the field's keys and indices that reads as an integer, a sign
-allowed: `:index` is that key as it was sent, and `:position` is that number plus one, counted in the
-machine's signed arithmetic, where one more than the largest int is the smallest. When none of them
-reads as an integer, both stay as written: under `guest` they do. A list index is one of them: under
-`groups.guest.0`, `:index` is `0` and `:position` is `1`. In a list inside a map, a key that is an
-integer comes before the index: under `groups.007.0`, `:index` is `007` and `:position` is `8`.
+`:attribute` is replaced in the message with the label, after `:index` and `:position` in the label
+are; a `:attribute` written in a label is not replaced again. The other placeholders are filled in as
+well, each with its own meaning. `:Attribute` and `:ATTRIBUTE` are the label with a capital first
+letter and in capitals. `:index` and `:position` come from the first of the field's keys and indices
+that reads as an integer, a sign allowed: `:index` is that key as it was sent, and `:position` is
+that number plus one, counted in the machine's signed arithmetic, where one more than the largest
+int is the smallest. When none of them reads as an integer, both stay as written: under `guest`
+they do. A list index is one of them: under `groups.guest.0`, `:index` is `0` and `:position` is
+`1`. In a list inside a map, a key that is an integer comes before the index: under `groups.007.0`,
+`:index` is `007` and `:position` is `8`.
 
 ## Optional fields
 
