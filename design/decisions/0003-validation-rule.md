@@ -86,5 +86,7 @@ message of its rule fixed text for that reason.
   of the old input and nothing else; the framework leaves out, itself, the fields named `password`,
   `password_confirmation` and `current_password`, at any depth, and the top-level `_form`. The errors
   of a failed validation go in the bag that validation names with `ValidateIn` and, when it names none,
-  in the one a top-level `_form` names, which a visitor chooses: the guide says to name the bag on the
-  validation that can fail. The guide also says to keep numbers out of field names, map keys and labels.
+  in the one a top-level `_form` names, which a visitor chooses, or else in the bag that is current
+  when the response is written: the guide says to name the bag on the validation that can fail, and to
+  return its failure before another validation runs. The guide also says to keep numbers out of field
+  names, map keys and labels.

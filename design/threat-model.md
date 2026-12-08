@@ -93,8 +93,9 @@ design is shared with laravel-rust-rijksregisternummer, which owns the test fixt
   two. Of the old input, the framework leaves out itself only the fields named `password`,
   `password_confirmation` and `current_password`, and the top-level `_form`. The errors of a failed
   validation go in the bag that validation names with `ValidateIn` and, when it names none, in the one a
-  top-level `_form` names, which a visitor chooses: the guide says to name the bag on the validation that
-  can fail.
+  top-level `_form` names, which a visitor chooses, or else in the bag that is current when the response
+  is written: the guide says to name the bag on the validation that can fail, and to return its failure
+  at once.
 - **Issuance.** The package checks the format the pinned PHP package checks. It does not know whether the
   register assigned a number, and it does not check every number the register's own rules describe.
 
