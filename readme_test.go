@@ -66,7 +66,10 @@ func TestHomeExampleIsTheExample(t *testing.T) {
 
 // TestReadmeSnippets holds the README's other Go snippets to what they print.
 func TestReadmeSnippets(t *testing.T) {
-	n := rrn.MustParse("93091700377")
+	n, err := rrn.Parse("93091700377")
+	if err != nil {
+		t.Fatal("the README's number was not parsed")
+	}
 	if got := fmt.Sprint(n); got != "xx.xx.xx-xxx.xx" {
 		t.Error("fmt.Sprint(n) is not the redacted form")
 	}

@@ -614,10 +614,22 @@ func TestSQL(t *testing.T) {
 	}
 }
 
+// mustParseOf is what MustParse gives for text, and false when it panicked:
+// a panic can name what it was given, so the test never lets it through.
+func mustParseOf(text string) (n rrn.Number, ok bool) {
+	defer func() {
+		if recover() != nil {
+			n, ok = rrn.Number{}, false
+		}
+	}()
+	n, ok = rrn.MustParse(text), true
+	return n, ok
+}
+
 func TestMustParse(t *testing.T) {
 	n := aNumber(t)
-	if got := rrn.MustParse(n.HumanFormat()); got != n {
-		t.Error("MustParse gave another number")
+	if got, ok := mustParseOf(n.HumanFormat()); !ok || got != n {
+		t.Error("MustParse did not give the number Parse accepts")
 	}
 	// The panic value is a string: a fixed prefix and the message of the
 	// error Parse gives. It is held to what Parse gives and, on its own, to

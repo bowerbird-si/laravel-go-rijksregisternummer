@@ -31,7 +31,7 @@ import (
 func Example() {
 	n, err := rrn.Parse("93.09.17-003.77")
 	if err != nil {
-		log.Fatal(err)
+		log.Fatal("not a register number")
 	}
 	birthday, _ := n.Birthday()
 	fmt.Println(n.HumanFormat(), birthday, n.Gender())

@@ -42,7 +42,9 @@ func TestGettingStartedSnippets(t *testing.T) {
 	default:
 		parsed.Kind()
 	}
-	_ = rrn.MustParse(n.HumanFormat())
+	if _, err := rrn.Parse(n.HumanFormat()); err != nil {
+		t.Fatal("the human form of a number was not parsed")
+	}
 
 	// Read the parts: a number whose month is unknown.
 	onlyYear := parseNumber(t, pick(t, keyYearOnly).Value)
