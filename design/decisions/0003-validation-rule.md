@@ -84,7 +84,7 @@ message of its rule fixed text for that reason.
   browser form, in the session's errors under the same path and in the old input as long as the map
   around the field is flashed: that is the framework's shape. `DontFlash` keeps a field's value out
   of the old input and nothing else; the framework leaves out, itself, the fields named `password`,
-  `password_confirmation` and `current_password`, at any depth, and the top-level `_form`. The
-  errors go in the bag a handler names with `ValidateIn`, and in the one a top-level `_form` names
-  only when the handler names none: the guide says to name the bag in the handler. The guide also
-  says to keep numbers out of field names, map keys and labels.
+  `password_confirmation` and `current_password`, at any depth, and the top-level `_form`. The errors
+  of a failed validation go in the bag that validation names with `ValidateIn` and, when it names none,
+  in the one a top-level `_form` names, which a visitor chooses: the guide says to name the bag on the
+  validation that can fail. The guide also says to keep numbers out of field names, map keys and labels.
