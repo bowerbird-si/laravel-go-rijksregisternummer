@@ -8,7 +8,8 @@ import (
 )
 
 // TestErrorsNeverContainTheInput: no error of the parsers names the text it
-// rejected. A number is personal data, and an error goes into logs.
+// rejected, through a string or through bytes. A number is personal data,
+// and an error goes into logs.
 func TestErrorsNeverContainTheInput(t *testing.T) {
 	number := aNumber(t).Digits()
 	for _, text := range []string{
@@ -21,6 +22,7 @@ func TestErrorsNeverContainTheInput(t *testing.T) {
 			"ParseDigits":   func(s string) error { _, err := rrn.ParseDigits(s); return err },
 			"UnmarshalText": func(s string) error { return (&rrn.Number{}).UnmarshalText([]byte(s)) },
 			"Scan":          func(s string) error { return (&rrn.Number{}).Scan(s) },
+			"Scan of bytes": func(s string) error { return (&rrn.Number{}).Scan([]byte(s)) },
 		} {
 			err := call(text)
 			if err == nil {

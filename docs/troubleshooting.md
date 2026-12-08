@@ -38,13 +38,14 @@ most likely.
 **Fix.** Ask for the number again. `ErrInvalidDate`, `ErrInvalidMonth` and `ErrSequenceOutOfRange`
 mean something else: the digits are consistent, but no number is like that.
 
-## `rrn.ErrInvalidDate` for a bisnummer with a day above 31
+## `rrn.ErrInvalidDate` for a bisnummer with a known month and a day above 31
 
-**Symptom.** A number Belgium's social security register gives, with a day field above 31, is
-rejected.
+**Symptom.** A number Belgium's social security register gives, with a known month and a day field
+above 31, is rejected.
 
 **Cause.** The package checks the format of setbased/rijksregisternummer 1.6.1, which rejects a day
-that is not a date when the month is known. It cannot tell such a number from a wrong date.
+that is not a date when the month is known. It cannot tell such a number from a wrong date. With
+an unknown month the day digits may be 00 to 99, and none of them is refused for the date.
 
 **Fix.** If the application must accept those, it needs a check of its own for them, and a decision
 about what it stores.

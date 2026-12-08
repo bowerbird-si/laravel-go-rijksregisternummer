@@ -71,8 +71,9 @@ tests that hold each control, is in [`design/threat-model.md`](../design/threat-
 - **Messages you write.** The rules' default messages name the field only. A `Message` text, a label
   or a `rule.Message` text of your own can name anything: keep the number out of them.
 - **Issuance.** The package checks the format the PHP package checks. It does not know whether the
-  register assigned a number, and it rejects a bisnummer whose day field is above 31, a shape
-  Belgium's social security register documents. Accepting such a number is the application's call.
+  register assigned a number, and it rejects a bisnummer whose day field is above 31 when the month
+  is known, a shape Belgium's social security register documents; with an unknown month the day
+  digits may be 00 to 99. Accepting such a number is the application's call.
 
 ## Reporting a vulnerability
 
