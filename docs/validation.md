@@ -39,9 +39,11 @@ app, err := laravel.New(laravel.Options{
 })
 ```
 
-The name field of that form is still flashed, and every other field that can be: the framework never
-flashes a password field and the top-level `_form`. `DontFlash` keeps a field's value out of the old
-input the session holds, and nothing more:
+The name field of that form is still flashed, and every other field. The framework leaves out, itself,
+the fields named `password`, `password_confirmation` and `current_password`, at any depth, and the
+top-level `_form`; a field with another name is flashed like any other. The value of `_form` names the
+error bag the errors are flashed in. `DontFlash` keeps a field's value out of the old input the session
+holds, and nothing more:
 
 - The errors are flashed too, each under its field's path. So a number used as a key of a map, as in
   a batch form, is in the session in that path, and comes back in the 422 of a form, or in the 400 of
@@ -134,18 +136,22 @@ segment: `payments.room2.national_number` reads "payments.room2.national number"
 The path of a field inside a map holds the key that was submitted, so the label does too. That is why
 a message of your own should be fixed text, as the defaults are. A label is not enough. It goes in as
 it is, for `:attribute` of its own field only. The other placeholders of the message still name a
-submitted key, and a rule of the framework's can name another field by the label made from its path:
-with the key `007`, a label of `fixed label`, and the message "Item :index, :position, :ATTRIBUTE,
-:attribute.", the field gets two messages: "Item 007, 8, FIXED LABEL, fixed label." from the rule, and
-"The fixed label field must match payments.007.other." from the framework's `Same` rule.
+submitted key, and a rule of the framework's can name another field, by the label set on that field or
+made from its path: with the key `007`, a label of `fixed label`, and the message "Item :index,
+:position, :ATTRIBUTE, :attribute.", the field gets two messages, "Item 007, 8, FIXED LABEL, fixed
+label." from the rule and "The fixed label field must match payments.007.other." from the framework's
+`Same` rule; with a label of `the other field` on the other field, the second ends in that label. The
+message at the top of the 422 is the field's first message, with a count of the others:
+"Item 007, 8, FIXED LABEL, fixed label. (and 1 more error)".
 
 `:attribute` is replaced in the message, and the label goes in as it is: a `:attribute` written in a
 label is not replaced again. The other placeholders are filled in as well, each with its own meaning.
 `:Attribute` and `:ATTRIBUTE` are the label with a capital first letter and in capitals. `:index` and
 `:position` come from the first of the field's keys and indices that reads as an integer, a sign
-allowed: `:index` is that key as it was sent, and `:position` is that number plus one. A key that is
-not an integer gives neither: under `guest` both stay as written. In a list inside a map, a key that
-is an integer comes before the index: under `groups.007.0`, `:index` is `007` and `:position` is `8`.
+allowed: `:index` is that key as it was sent, and `:position` is that number plus one, counted in the
+machine's signed arithmetic, where one more than the largest int is the smallest. A key that is not an
+integer gives neither: under `guest` both stay as written. In a list inside a map, a key that is an
+integer comes before the index: under `groups.007.0`, `:index` is `007` and `:position` is `8`.
 
 ## Optional fields
 

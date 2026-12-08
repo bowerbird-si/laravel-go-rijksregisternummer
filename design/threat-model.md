@@ -46,7 +46,7 @@ design is shared with laravel-rust-rijksregisternummer, which owns the test fixt
   through `:index` and `:position`, which come from the first of the path's keys and indices that
   reads as an integer, a fixed label or not
   (`rrnrule/rule_test.go::TestANumberAsAMapKeyIsInNoMessage`, `TestMessages`,
-  `TestALabelIsInMessagesOnly`, `TestTheFrameworksPlaceholders`).
+  `TestALabelIsInMessagesOnly`, `TestTheFrameworksPlaceholders`, `TestQueryIntoWithAMap`).
 - **Query filters.** With `QueryInto`, `Any` fails a typed default as soon as the query has a parameter,
   and the request then loses data or fails. The guide says to bind the number as a `*string`, and what
   happens to the other parameters (`rrnrule/query_test.go`).
@@ -89,7 +89,10 @@ design is shared with laravel-rust-rijksregisternummer, which owns the test fixt
   field's path, and the map around a listed field stays in the old input, its keys with it
   (`rrnrule/rule_test.go::TestAFailedBrowserFormFlashesTheErrors`). The framework names a field by
   its path under `errors`, and a rule of its own can name the field by its label, set or made from
-  its path, as can any message with `:attribute`.
+  its path, as can any message with `:attribute`, and another field by its label when it compares
+  two. Of the old input, the framework leaves out itself only the fields named `password`,
+  `password_confirmation` and `current_password`, and the top-level `_form`, whose value names the
+  error bag.
 - **Issuance.** The package checks the format the pinned PHP package checks. It does not know whether the
   register assigned a number, and it does not check every number the register's own rules describe.
 

@@ -33,10 +33,10 @@ fits in 64 bits, keeps every segment as it is written (`defaultLabel` in `valida
 v0.2.0). The path of a field inside a map holds the key that was submitted. So a message with
 `:attribute` carried that key: as it is for a key that is such a segment, and in lowercase words for
 any other. `:index` and `:position` took the first of the path's keys and indices that reads as an
-integer, so a fixed label was no remedy: it covers `:attribute` of its own field only. A batch form
-keyed by a number answered "The payments.<number>.national_number field must be …". The Rust port of
-the same PHP package, `laravel-rust-rijksregisternummer`, made the message of its rule fixed text for
-that reason.
+integer, so a fixed label was no remedy: it covers `:attribute` of its own field only, and a label on
+another field is what a rule that compares the two names. A batch form keyed by a number answered
+"The payments.<number>.national_number field must be …". The Rust port of the same PHP package,
+`laravel-rust-rijksregisternummer`, made the message of its rule fixed text for that reason.
 
 ## Decision
 
@@ -65,9 +65,9 @@ that reason.
   and no value. A message given with `Message` is the caller's, and an empty text keeps the default:
   the package doc and the validation guide say to write it as fixed text, because its `:attribute`
   is the field's label, or, for a field without one, a label the framework makes from its path, and
-  a label covers `:attribute` of its own field only. Under `errors` a field is named by its path,
-  with a label or without. The example shows a default message and sets `web.Errors{DontFlash: …}`
-  for the field.
+  a label covers `:attribute` of its own field only, and a rule that compares two fields names the
+  other by its label. Under `errors` a field is named by its path, with a label or without. The
+  example shows a default message and sets `web.Errors{DontFlash: …}` for the field.
 
 ## Consequences
 
@@ -82,5 +82,7 @@ that reason.
 - A submitted map key still comes back in a 422, as the key of the entry under `errors`, and, for a
   browser form, in the session's errors under the same path and in the old input as long as the map
   around the field is flashed: that is the framework's shape. `DontFlash` keeps a field's value out
-  of the old input and nothing else. The guide says to keep numbers out of field names, map keys and
+  of the old input and nothing else; the framework leaves out, itself, the fields named `password`,
+  `password_confirmation` and `current_password`, at any depth, and the top-level `_form`, whose
+  value names the error bag. The guide says to keep numbers out of field names, map keys and
   labels.

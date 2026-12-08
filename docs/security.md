@@ -63,15 +63,18 @@ tests that hold each control, is in [`design/threat-model.md`](../design/threat-
 - **The session.** When a browser form fails validation, Laravel flashes the submitted fields, and
   the errors. `DontFlash` keeps a field's value out of the old input, for each path it lists. It does
   not keep the errors out: each is in the session under its field's path. And it leaves the map
-  around a field it lists: the old input still holds the map, the key in it. See
+  around a field it lists: the old input still holds the map, the key in it. The framework leaves
+  out, itself, the fields named `password`, `password_confirmation` and `current_password`, at any
+  depth, and the top-level `_form`, whose value names the error bag. See
   [Validation in Laravel for Go](validation.md).
 - **Names.** Do not use a number as a field name, a map key or a label. The framework puts the
   field's path, with a submitted key in it, under `errors` of a 422 and of the 400 a filter answers,
   and into the session's errors, and it leaves a submitted key in the old input for as long as the
-  map around it is flashed. A rule of the framework's can name the field by its label, which comes
-  from its name, its path or a label set on it. So a number there can come back in the response and
-  in the session. The package's rules name no field in their default messages: a field inside a map
-  is named by a key that was submitted.
+  map around it is flashed. A rule of the framework's can name a field by its label, which comes
+  from its name, its path or a label set on it, and can name another field that way when it compares
+  two. So a number there can come back in the response and in the session. The package's rules
+  name no field in their default messages: a field inside a map is named by a key that was
+  submitted.
 - **Query filters.** A filter value that fails its rules is dropped, and the request goes on with
   the default: 200. It gets a 400 instead when the parameter cannot be dropped because the field
   is required, or when the default it falls back to fails a rule. When the number must constrain
@@ -81,8 +84,8 @@ tests that hold each control, is in [`design/threat-model.md`](../design/threat-
   message, in one pass, and puts a label in as it is: `:attribute` is the field's label, or, for a
   field without one, a label it makes from the path, which holds a submitted map key. `:index` and
   `:position` come from the first of the field's keys and indices that reads as an integer, so they
-  name a submitted key too, a fixed label or not. Keep the number out of them, and write them as
-  fixed text.
+  name a submitted key too, a fixed label or not; for `:position` one more than the largest int is the
+  smallest. Keep the number out of them, and write them as fixed text.
 - **Issuance.** The package checks the format the PHP package checks. It does not know whether the
   register assigned a number, and it rejects a bisnummer whose day field is above 31 when the month
   is known, a shape Belgium's social security register documents; with an unknown month the day
