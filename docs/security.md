@@ -65,7 +65,8 @@ tests that hold each control, is in [`design/threat-model.md`](../design/threat-
   not keep the errors out: each is in the session under its field's path. And it leaves the map
   around a field it lists: the old input still holds the map, the key in it. The framework leaves
   out, itself, the fields named `password`, `password_confirmation` and `current_password`, at any
-  depth, and the top-level `_form`, whose value names the error bag. See
+  depth, and the top-level `_form`. When a handler names no error bag, the value of `_form` names
+  it, and a visitor chooses that value: name the bag in the handler, as `ValidateIn` does. See
   [Validation in Laravel for Go](validation.md).
 - **Names.** Do not use a number as a field name, a map key or a label. The framework puts the
   field's path, with a submitted key in it, under `errors` of a 422 and of the 400 a filter answers,

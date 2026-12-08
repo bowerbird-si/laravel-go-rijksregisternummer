@@ -41,9 +41,11 @@ app, err := laravel.New(laravel.Options{
 
 The name field of that form is still flashed, and every other field. The framework leaves out, itself,
 the fields named `password`, `password_confirmation` and `current_password`, at any depth, and the
-top-level `_form`; a field with another name is flashed like any other. The value of `_form` names the
-error bag the errors are flashed in. `DontFlash` keeps a field's value out of the old input the session
-holds, and nothing more:
+top-level `_form`; a field with another name is flashed like any other. The errors are flashed in the
+error bag the handler names, as `ValidateIn` does. When the handler names none, the value of a
+top-level `_form` names the bag, and a visitor chooses that value: name the bag in the handler, with a
+fixed word. `DontFlash` keeps a field's value out of the old input the session holds, and nothing
+more:
 
 - The errors are flashed too, each under its field's path. So a number used as a key of a map, as in
   a batch form, is in the session in that path, and comes back in the 422 of a form, or in the 400 of

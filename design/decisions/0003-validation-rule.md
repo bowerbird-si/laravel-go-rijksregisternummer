@@ -31,12 +31,13 @@ Laravel for Go puts a field's label where `:attribute` stands, and makes one fro
 when it has none: the path in lowercase words. A path with a segment that is digits only, up to what
 fits in 64 bits, keeps every segment as it is written (`defaultLabel` in `validation/messages.go`,
 v0.2.0). The path of a field inside a map holds the key that was submitted. So a message with
-`:attribute` carried that key: as it is for a key that is such a segment, and in lowercase words for
-any other. `:index` and `:position` took the first of the path's keys and indices that reads as an
-integer, so a fixed label was no remedy: it covers `:attribute` of its own field only, and a label on
-another field is what a rule that compares the two names. A batch form keyed by a number answered
-"The payments.<number>.national_number field must be …". The Rust port of the same PHP package,
-`laravel-rust-rijksregisternummer`, made the message of its rule fixed text for that reason.
+`:attribute` carried that key: as it is written whenever any segment of the path is such a segment, a
+list's index included, and in lowercase words only when none is. `:index` and `:position` took the
+first of the path's keys and indices that reads as an integer, so a fixed label was no remedy: it
+covers `:attribute` of its own field only, and a label on another field is what a rule that compares
+the two names. A batch form keyed by a number answered "The payments.<number>.national_number field
+must be …". The Rust port of the same PHP package, `laravel-rust-rijksregisternummer`, made the
+message of its rule fixed text for that reason.
 
 ## Decision
 
@@ -83,6 +84,7 @@ another field is what a rule that compares the two names. A batch form keyed by 
   browser form, in the session's errors under the same path and in the old input as long as the map
   around the field is flashed: that is the framework's shape. `DontFlash` keeps a field's value out
   of the old input and nothing else; the framework leaves out, itself, the fields named `password`,
-  `password_confirmation` and `current_password`, at any depth, and the top-level `_form`, whose
-  value names the error bag. The guide says to keep numbers out of field names, map keys and
-  labels.
+  `password_confirmation` and `current_password`, at any depth, and the top-level `_form`. The
+  errors go in the bag a handler names with `ValidateIn`, and in the one a top-level `_form` names
+  only when the handler names none: the guide says to name the bag in the handler. The guide also
+  says to keep numbers out of field names, map keys and labels.

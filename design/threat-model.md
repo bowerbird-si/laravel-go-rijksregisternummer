@@ -91,8 +91,9 @@ design is shared with laravel-rust-rijksregisternummer, which owns the test fixt
   its path under `errors`, and a rule of its own can name the field by its label, set or made from
   its path, as can any message with `:attribute`, and another field by its label when it compares
   two. Of the old input, the framework leaves out itself only the fields named `password`,
-  `password_confirmation` and `current_password`, and the top-level `_form`, whose value names the
-  error bag.
+  `password_confirmation` and `current_password`, and the top-level `_form`. The errors go in the bag
+  a handler names with `ValidateIn`, and in the one a top-level `_form` names only when the handler
+  names none: the guide says to name the bag in the handler.
 - **Issuance.** The package checks the format the pinned PHP package checks. It does not know whether the
   register assigned a number, and it does not check every number the register's own rules describe.
 
