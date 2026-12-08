@@ -159,6 +159,42 @@ func (f *requiredTypedFilter) Rules() validation.Rules {
 	)
 }
 
+// mapFilter has a map of messageForm, each field under a key with a message
+// that names the field. The map is required, so it cannot be dropped when a
+// value under a key fails.
+type mapFilter struct {
+	Payments map[string]messageForm `json:"payments"`
+}
+
+func (f *mapFilter) Rules() validation.Rules {
+	return validation.For(f, rule.Field(&f.Payments, rule.Required))
+}
+
+// optionalMapFilter is mapFilter without the requirement.
+type optionalMapFilter struct {
+	Payments map[string]messageForm `json:"payments"`
+}
+
+func (f *optionalMapFilter) Rules() validation.Rules { return validation.For(f) }
+
+// requiredMapFilterResponse answers with the number of payments kept.
+func requiredMapFilterResponse(r *web.Request) *web.Response {
+	var form mapFilter
+	if err := r.QueryInto(&form); err != nil {
+		return web.Fail(err)
+	}
+	return web.Text(fmt.Sprint(len(form.Payments)))
+}
+
+// optionalMapFilterResponse answers with the number of payments kept.
+func optionalMapFilterResponse(r *web.Request) *web.Response {
+	var form optionalMapFilter
+	if err := r.QueryInto(&form); err != nil {
+		return web.Fail(err)
+	}
+	return web.Text(fmt.Sprint(len(form.Payments)))
+}
+
 // outerTypedFilter and outerStringFilter nest a filter under the key "filter".
 type outerTypedFilter struct {
 	Filter typedFilter `json:"filter"`
@@ -269,6 +305,24 @@ func TestQueryIntoInANestedStruct(t *testing.T) {
 			t.Errorf("nested string filter, %s: got %d, want 200 with the body the guide describes", c.name, res.Status)
 		}
 	}
+}
+
+// TestQueryIntoWithAMap: a field under a map key that fails its rules makes
+// the whole map drop. A map that is required cannot be dropped: the request
+// gets a 400 that names the field under its submitted key, in the message at
+// the top and under errors. A failure prints no query: a query holds what was
+// submitted.
+func TestQueryIntoWithAMap(t *testing.T) {
+	client := newTestApp(t)
+	const named = "Check the payments.guest.national number."
+	for _, c := range []struct{ name, query string }{
+		{"a required map", "?payments[guest][national_number]=bad"},
+		{"a required map and another parameter", "?payments[guest][national_number]=bad&page=3"},
+	} {
+		assertRejected(t, client.Get("/api/required-map-filter"+c.query), 400, c.name, "payments.guest.national_number", named)
+	}
+	assertBodyIs(t, client.Get("/api/optional-map-filter?payments[guest][national_number]=bad"), 200, "an optional map, a rejected value", "0")
+	assertBodyIs(t, client.Get("/api/optional-map-filter?payments[guest][national_number]="+digits), 200, "an optional map, a number", "1")
 }
 
 // TestQueryIntoWithAPresentSometimes: a Sometimes field that starts at

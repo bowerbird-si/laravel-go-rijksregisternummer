@@ -3,6 +3,7 @@ package rrnrule_test
 import (
 	"fmt"
 	"net/url"
+	"strings"
 	"testing"
 
 	laravel "go.laravel.com"
@@ -12,6 +13,7 @@ import (
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
+	"go.laravel.com/webtest"
 
 	"github.com/bowerbird-si/laravel-go-rijksregisternummer"
 	"github.com/bowerbird-si/laravel-go-rijksregisternummer/rrnrule"
@@ -91,13 +93,13 @@ func TestCookbookRegistration(t *testing.T) {
 	year, _ := rrn.MustParse(digits).BirthYear()
 
 	// A browser form: the number is validated, used, and not flashed back.
-	client.From("/register").Post("/register", url.Values{"name": {"Jane"}, "national_number": {digits}}).
-		AssertOK().AssertSee(fmt.Sprintf("registered Jane, born in %d", year))
-	client.From("/register").Post("/register", url.Values{"name": {"Jane"}, "national_number": {"not-a-number"}}).
-		AssertRedirect("/register").
-		AssertInvalidMessage("national_number", digitsMessage).
-		AssertSessionHasInput("name", "Jane").
-		AssertSessionMissingInput("national_number")
+	assertAcceptedForm(t, client.From("/register").Post("/register", url.Values{"name": {"Jane"}, "national_number": {digits}}), year)
+	res := client.From("/register").Post("/register", url.Values{"name": {"Jane"}, "national_number": {"not-a-number"}})
+	res.AssertRedirect("/register")
+	s := flashed(t, res)
+	assertFlashedErrors(t, s, "the cookbook's failed form", "", "national_number", digitsMessage)
+	assertOldInput(t, s, "the cookbook's failed form", "name", "Jane")
+	assertOldInput(t, s, "the cookbook's failed form", "national_number", nil)
 }
 
 func TestCookbookFilter(t *testing.T) {
@@ -112,4 +114,14 @@ func TestCookbookFilter(t *testing.T) {
 	// With a number, the other parameters stay.
 	client.Get("/api/people?national_number=" + digits + "&page=3").
 		AssertOK().AssertSee(fmt.Sprintf("people born in %d, page 3", year))
+}
+
+// assertAcceptedForm fails the test unless the cookbook's form was accepted
+// and the page names the year of the number. The failure names the case only:
+// the page shows the number.
+func assertAcceptedForm(t *testing.T, res *webtest.Response, year int) {
+	t.Helper()
+	if res.Status != 200 || !strings.Contains(res.Body, fmt.Sprintf("registered Jane, born in %d", year)) {
+		t.Error("the cookbook's form was not accepted with the page the guide describes")
+	}
 }
