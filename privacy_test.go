@@ -56,6 +56,59 @@ func TestErrorsNeverContainTheInput(t *testing.T) {
 	}
 }
 
+// TestCleanedDigitsAreInNoMessage: Parse, UnmarshalText and Scan remove the
+// separators of a text before they check it, and the digits that makes are in
+// no input as such. For a text with separators, wrong in each way the
+// cleaning can reach, the error is the sentinel itself, so nothing is
+// appended to its fixed message, and the panic of MustParse is the fixed
+// prefix and that message. ParseDigits is left out: it takes digits only, so
+// a text with separators fails it before any check.
+func TestCleanedDigitsAreInNoMessage(t *testing.T) {
+	number := aNumber(t).Digits()
+	yy, mm, dd, seq := number[:2], number[2:4], number[4:6], number[6:9]
+	later := bornLater(number)
+	for _, c := range []struct {
+		name    string
+		cleaned string
+		want    error
+	}{
+		{"wrong check digits", wrongCheck(number), rrn.ErrInvalidChecksum},
+		{"an impossible month", craft(yy+"13"+dd+seq, later), rrn.ErrInvalidMonth},
+		{"an impossible date", craft(yy+"02"+"30"+seq, later), rrn.ErrInvalidDate},
+		{"a sequence out of range", craft(yy+mm+dd+"000", later), rrn.ErrSequenceOutOfRange},
+	} {
+		for _, form := range []struct {
+			name string
+			text func(string) string
+		}{{"human", human}, {"spaced", spaced}} {
+			text := form.text(c.cleaned)
+			for reader, call := range map[string]func(string) error{
+				"Parse":         func(s string) error { _, err := rrn.Parse(s); return err },
+				"UnmarshalText": func(s string) error { return (&rrn.Number{}).UnmarshalText([]byte(s)) },
+				"Scan":          func(s string) error { return (&rrn.Number{}).Scan(s) },
+				"Scan of bytes": func(s string) error { return (&rrn.Number{}).Scan([]byte(s)) },
+			} {
+				if err := call(text); err != c.want {
+					t.Errorf("%s of a %s text with %s gave an error that is not %v itself", reader, form.name, c.name, c.want)
+				}
+			}
+			if message := mustParsePanic(text); message != "rrn.MustParse: "+c.want.Error() {
+				t.Errorf("MustParse of a %s text with %s panicked with a message that is not the fixed prefix and %v", form.name, c.name, c.want)
+			}
+		}
+	}
+}
+
+// mustParsePanic returns the value MustParse panics with for text, as a
+// string, or the empty string when it does not panic.
+func mustParsePanic(text string) (message string) {
+	defer func() {
+		message, _ = recover().(string)
+	}()
+	rrn.MustParse(text)
+	return ""
+}
+
 // TestScanNamesTheKindNotTheValue: Scan's error for a value it cannot read
 // names the kind of the value, never the value. A struct tag, a string or a
 // number can hold anything.
