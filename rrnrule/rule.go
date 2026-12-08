@@ -20,8 +20,9 @@ const (
 
 // The default message of each mode: fixed text, the same for every field. It
 // names no field and no value. A field inside a map is named by a key that
-// was submitted, and the framework puts a field's name where :attribute
-// stands, so a default message has no placeholder.
+// was submitted, and the framework puts the field's label where :attribute
+// stands, a label it makes from the path when the field has none. So a
+// default message has no placeholder.
 const (
 	anyMessage    = "This field must be a valid national register number."
 	digitsMessage = "This field must be an 11-digit national register number."
@@ -74,10 +75,11 @@ func Any() Rule { return Rule{mode: modeAny} }
 // fixed text, the same for every field.
 func Digits() Rule { return Rule{mode: modeDigits} }
 
-// Message returns a copy of r that reports text instead of its default message.
-// Placeholders such as :attribute still expand: to the field's label, or, when
-// it has none, to its path, which holds the submitted key of a map. So write
-// fixed text there too.
+// Message returns a copy of r that reports text instead of its default
+// message. An empty text keeps the default. Placeholders such as :attribute
+// still expand: to the field's label, or, when it has none, to a label the
+// framework makes from its path, which holds the submitted key of a map. So
+// write fixed text there too.
 func (r Rule) Message(text string) Rule {
 	r.message = text
 	return r

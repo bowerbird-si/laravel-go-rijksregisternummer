@@ -39,10 +39,11 @@ app, err := laravel.New(laravel.Options{
 
 The other fields are still flashed; the person types the number again. The rules' default messages are
 fixed text: they name no field and no value, because a field inside a map is named by a key that was
-submitted. Keep the `Message` texts you write fixed too: their `:attribute` is the field's label, or its
-path when no label is set. Keep numbers out of field names, map keys and labels as well: the framework
-puts those under `errors`, and into the messages of its own rules. A number used as a key of a map,
-as in a batch form, comes back in the 422 as the key of an entry, in no message.
+submitted. Keep the `Message` texts you write fixed too: their `:attribute` is the field's label, and a
+field without one gets a label the framework makes from its path, which holds a submitted map key. Keep
+numbers out of field names, map keys and labels as well: the framework puts field names and map keys
+under `errors`, and all three into the messages of its own rules. A number used as a key of a map, as
+in a batch form, comes back in the 422 as the key of an entry, in no message of the package's rules.
 
 `DontFlash` keeps the number out of the session. It does not keep it out of a browser's history or out
 of an access log: a query string is stored in both. Send the number in a request body.
@@ -95,8 +96,9 @@ with `validation.Validate`, nothing is trimmed first: `Any` still accepts outer 
 
 ## Messages
 
-`Message` replaces a rule's message. `:attribute` still expands to the field's name, or its label when
-it has one:
+`Message` replaces a rule's message with text of your own. An empty text keeps the default message.
+`:attribute` expands to the field's label. A field without one gets a label the framework makes from its
+path:
 
 ```go
 rule.Field(&f.NationalNumber, rrnrule.Any().Message("Enter a valid :attribute.")).Label("national register number")
@@ -107,11 +109,18 @@ The framework's `rule.Message` works too, and takes precedence over `Message`:
 
 ```go
 rule.Field(&f.NationalNumber, rule.Message(rrnrule.Any(), "Check the :attribute."))
+// Check national number.
 ```
 
-Without a label, `:attribute` is the field's path, and the path of a field inside a map holds the
-key that was submitted. So write a message of your own as fixed text, as the defaults are, or give
-the field a label.
+A label goes into messages only. Under `errors`, a field is named by its path, with a label or
+without: the field above is `national_number` there.
+
+The label the framework makes is the path in lowercase words: `national_number` reads "national number"
+and `lastName` reads "last name". A path with a number in it stays as it is. The path of a field inside
+a map holds the key that was submitted, so the label does too: `payments.guest.national_number` reads
+"payments.guest.national number", and a key that is a number stays in it as it is. The framework's own
+messages name the field the same way. So write a message of your own as fixed text, as the defaults are,
+or give the field a label, and keep numbers out of field names and map keys.
 
 ## Optional fields
 

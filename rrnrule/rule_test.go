@@ -127,6 +127,31 @@ type batchForm struct {
 	Payments map[string]anyForm `json:"payments"`
 }
 
+// messageForm is anyForm with a message of its own, one that names the
+// field, as the validation guide shows.
+type messageForm struct {
+	NationalNumber string `json:"national_number"`
+}
+
+func (f *messageForm) Rules() validation.Rules {
+	return validation.For(f, rule.Field(&f.NationalNumber, rule.Required, rrnrule.Any().Message("Check the :attribute.")))
+}
+
+// messageBatchForm has a map of messageForm, so a submitted key is part of a
+// field's path.
+type messageBatchForm struct {
+	Payments map[string]messageForm `json:"payments"`
+}
+
+// labeledForm gives its field a label, and a message that names it.
+type labeledForm struct {
+	NationalNumber string `json:"national_number"`
+}
+
+func (f *labeledForm) Rules() validation.Rules {
+	return validation.For(f, rule.Field(&f.NationalNumber, rule.Required, rrnrule.Any().Message("Check the :attribute.")).Label("national register number"))
+}
+
 // itemForm nests a form one level down.
 type itemForm struct {
 	Item anyForm `json:"item"`
@@ -251,6 +276,8 @@ func newTestApp(t *testing.T) *laraveltest.Client {
 				route.Get("/present-typed-filter", presentTypedFilterResponse)
 				route.Get("/present-string-filter", presentStringFilterResponse)
 				route.Post("/typed-batch", func(r *web.Request) *web.Response { return ok[typedBatchForm](r) })
+				route.Post("/message-batch", func(r *web.Request) *web.Response { return ok[messageBatchForm](r) })
+				route.Post("/labeled", func(r *web.Request) *web.Response { return ok[labeledForm](r) })
 				route.Post("/item", func(r *web.Request) *web.Response { return ok[itemForm](r) })
 				// Types the binder reads from text, with a rule chosen per mode.
 				for name, check := range modes {
@@ -560,6 +587,77 @@ func TestMessages(t *testing.T) {
 					t.Errorf("message %q contains the number %q", message, value)
 				}
 			}
+		}
+	}
+}
+
+// TestALabelIsInMessagesOnly: a message with :attribute gets the field's
+// label, and, for a field without one, a label the framework makes from its
+// path: the path in lowercase words, kept as it is when a segment is a
+// number. A field inside a map is named by its key there. Under errors a
+// field is named by its path, with a label or without. An empty Message
+// keeps the default.
+func TestALabelIsInMessagesOnly(t *testing.T) {
+	ctx := context.Background()
+	// An empty Message keeps the default, for each rule.
+	for _, c := range []struct {
+		check rrnrule.Rule
+		want  string
+	}{{rrnrule.Any(), anyMessage}, {rrnrule.Digits(), digitsMessage}} {
+		form := anyForm{NationalNumber: "invalid"}
+		errs, err := validation.Validate(ctx, &form, rule.Field(&form.NationalNumber, c.check.Message("")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := errs.Messages("national_number"); len(got) != 1 || got[0] != c.want {
+			t.Errorf("Message(\"\") gave %v, want the default %q", got, c.want)
+		}
+	}
+
+	// Without a label, the framework makes one from the path, in lowercase
+	// words.
+	type camelForm struct {
+		LastName string
+	}
+	camel := camelForm{LastName: "invalid"}
+	errs, err := validation.Validate(ctx, &camel, rule.Field(&camel.LastName, rrnrule.Any().Message("Check the :attribute.")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := errs.Messages("LastName"); len(got) != 1 || got[0] != "Check the last name." {
+		t.Errorf("a field in camel case got %v", got)
+	}
+
+	type rejected struct {
+		Message string              `json:"message"`
+		Errors  map[string][]string `json:"errors"`
+	}
+	client := newTestApp(t)
+	// A label goes into the message. Under errors the field keeps its path.
+	res := client.PostBody("/api/labeled", "application/json", []byte(`{"national_number":"bad"}`))
+	var labeled rejected
+	if res.Status != 422 || json.Unmarshal([]byte(res.Body), &labeled) != nil || labeled.Message != "Check the national register number." {
+		t.Errorf("a labeled field gave %d with the message %q", res.Status, labeled.Message)
+	}
+	if messages := labeled.Errors["national_number"]; len(labeled.Errors) != 1 || len(messages) != 1 || messages[0] != "Check the national register number." {
+		t.Error("a labeled field is not named by its path under errors")
+	}
+
+	// A field inside a map is named by its key in that label: in lowercase
+	// words for a key that is a word, and as the path is for a key that is a
+	// number. So a message that names the field carries a submitted key.
+	for key, message := range map[string]string{
+		"guest": "Check the payments.guest.national number.",
+		digits:  "Check the payments." + digits + ".national_number.",
+	} {
+		res := client.PostBody("/api/message-batch", "application/json", []byte(`{"payments":{"`+key+`":{"national_number":"bad"}}}`))
+		var batch rejected
+		if res.Status != 422 || json.Unmarshal([]byte(res.Body), &batch) != nil || batch.Message != message {
+			t.Errorf("a field under a map key got the message %q, want %q", batch.Message, message)
+		}
+		path := "payments." + key + ".national_number"
+		if messages := batch.Errors[path]; len(batch.Errors) != 1 || len(messages) != 1 || messages[0] != message {
+			t.Error("a field under a map key is not named by its path under errors")
 		}
 	}
 }

@@ -27,7 +27,8 @@
 // value. A field inside a map is named by a key that was submitted, and a
 // message that named the field would carry that key into a log, a session or
 // a response. Keep a message you give with Message fixed too: its :attribute
-// is the field's label, or its path when no label is set.
+// is the field's label, or, for a field without one, a label the framework
+// makes from its path, which holds the submitted key of a map.
 //
 // Bind the field as a string (or *string, or validation.Sometimes[string]), in
 // a form and in a filter bound with QueryInto, and read it with rrn.Parse

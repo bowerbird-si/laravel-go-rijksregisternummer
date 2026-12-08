@@ -27,12 +27,13 @@ framework does not treat the zero value of a struct type as empty
 A number is personal data, and Laravel flashes submitted fields to the session when a browser form
 fails.
 
-Laravel for Go builds a field's label from its path when the field has no label, and keeps a path
-that has an index in it as it is (`defaultLabel` in `validation/messages.go`, v0.2.0). The path of a
-field inside a map holds the key that was submitted. So a message with `:attribute` carried that
-key: a batch form keyed by a number answered "The payments.<number>.national_number field must be
-…". The Rust port of the same PHP package, `laravel-rust-rijksregisternummer`, made the message of
-its rule fixed text for that reason.
+Laravel for Go puts a field's label where `:attribute` stands, and makes one from the field's path
+when it has none: the path in lowercase words, kept as it is when a segment is a number
+(`defaultLabel` in `validation/messages.go`, v0.2.0). The path of a field inside a map holds the key
+that was submitted. So a message with `:attribute` carried that key: as it is for a key that is a
+number, and in lowercase words for any other. A batch form keyed by a number answered "The
+payments.<number>.national_number field must be …". The Rust port of the same PHP package,
+`laravel-rust-rijksregisternummer`, made the message of its rule fixed text for that reason.
 
 ## Decision
 
@@ -58,9 +59,11 @@ its rule fixed text for that reason.
   and rejects the zero value. `Digits` rejects a typed value whenever the rule runs.
 - The default messages are fixed text, the same for every field: "This field must be a valid national
   register number." and "This field must be an 11-digit national register number." They name no field
-  and no value. A message given with `Message` is the caller's: the package doc, the example and the
-  guide say to write it as fixed text, because its `:attribute` is the field's label, or its path
-  when no label is set. They set `web.Errors{DontFlash: …}` for the field.
+  and no value. A message given with `Message` is the caller's, and an empty text keeps the default:
+  the package doc, the example and the guide say to write it as fixed text, because its `:attribute`
+  is the field's label, or, for a field without one, a label the framework makes from its path. Under
+  `errors` a field is named by its path, with a label or without. They set `web.Errors{DontFlash: …}`
+  for the field.
 
 ## Consequences
 

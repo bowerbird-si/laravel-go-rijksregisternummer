@@ -30,8 +30,9 @@ design is shared with laravel-rust-rijksregisternummer, which owns the test fixt
 - **Errors and panics.** No error message contains the input: the sentinels have fixed messages, `Scan`
   builds its error from the kind of a value it cannot read and never the value, and `MustParse`
   panics with a fixed prefix and the error's message
-  (`privacy_test.go::TestErrorsNeverContainTheInput`, `TestScanNamesTheKindNotTheValue`; the panic
-  is exercised by `rrn_test.go::TestMustParse`).
+  (`privacy_test.go::TestErrorsNeverContainTheInput`, `TestCleanedDigitsAreInNoMessage`,
+  `TestScanNamesTheKindNotTheValue`; the panic is exercised by `rrn_test.go::TestMustParse` and by
+  `TestCleanedDigitsAreInNoMessage`, for a text with separators too).
 - **Intentional serialization.** `MarshalText` and `AppendText` write the human form, and `Value` writes
   the digits, for JSON and SQL. The docs say that a `Number` in a response or a column is a decision to
   send or keep personal data.
@@ -41,7 +42,8 @@ design is shared with laravel-rust-rijksregisternummer, which owns the test fixt
   `UnmarshalText`, and `json.Number` (`rrnrule/rule_test.go::TestTypesThatReadTextFail`,
   `TestTypedFieldInARequest`). Their default messages are fixed text, the same for every field:
   a field inside a map is named by a key that was submitted, and a message that named the field
-  would carry it (`rrnrule/rule_test.go::TestANumberAsAMapKeyIsInNoMessage`, `TestMessages`).
+  would carry it, as the label the framework makes from the path when the field has none
+  (`rrnrule/rule_test.go::TestANumberAsAMapKeyIsInNoMessage`, `TestALabelIsInMessagesOnly`).
 - **Query filters.** With `QueryInto`, `Any` fails a typed default as soon as the query has a parameter,
   and the request then loses data or fails. The guide says to bind the number as a `*string`, and what
   happens to the other parameters (`rrnrule/query_test.go`).
@@ -79,8 +81,9 @@ design is shared with laravel-rust-rijksregisternummer, which owns the test fixt
   a value that holds a `Number` by its fields.
 - **Outside the package.** The application's own logs of request bodies, access logs with a query string,
   browser history, and error bags: the guide says to send a number in a request body, to keep it out of
-  flashed input with `DontFlash`, and out of field names, map keys and labels, which the framework
-  puts under `errors` and into the messages of its own rules.
+  flashed input with `DontFlash`, and out of field names, map keys and labels. The framework names
+  a field by its path under `errors`, and puts its label, set or made from its path, into the
+  messages of its own rules and of any message with `:attribute`.
 - **Issuance.** The package checks the format the pinned PHP package checks. It does not know whether the
   register assigned a number, and it does not check every number the register's own rules describe.
 

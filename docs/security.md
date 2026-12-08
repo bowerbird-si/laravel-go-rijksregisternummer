@@ -62,17 +62,18 @@ tests that hold each control, is in [`design/threat-model.md`](../design/threat-
   history and in access logs, whoever logs it.
 - **The session.** When a browser form fails validation, Laravel flashes the submitted fields.
   Keep the number out with `DontFlash`: see [Validation in Laravel for Go](validation.md).
-- **Names.** Do not use a number as a field name, a map key or a label. The framework puts those
-  under `errors`, and into the messages of its own rules, so a number there comes back in the
-  response. The package's rules name no field in their messages: a field inside a map is named by
-  a key that was submitted.
+- **Names.** Do not use a number as a field name, a map key or a label. The framework puts field
+  names and map keys under `errors`, and puts all three into the messages of its own rules, so a
+  number there comes back in the response. The package's rules name no field in their messages: a
+  field inside a map is named by a key that was submitted.
 - **Query filters.** A filter value that fails its rules is dropped, and the request goes on with
   the default: 200. It gets a 400 instead when the parameter cannot be dropped because the field
   is required, or when the default it falls back to fails a rule. When the number must constrain
   a lookup, check that the filter holds one before the lookup.
 - **Messages you write.** The rules' default messages are fixed text. A `Message` text, a label or
-  a `rule.Message` text of your own can name anything, and a `:attribute` in it is the field's path
-  when no label is set: keep the number out of them, and write them as fixed text.
+  a `rule.Message` text of your own can name anything, and a `:attribute` in it is the field's
+  label, or, for a field without one, a label the framework makes from its path, which holds a
+  submitted map key: keep the number out of them, and write them as fixed text.
 - **Issuance.** The package checks the format the PHP package checks. It does not know whether the
   register assigned a number, and it rejects a bisnummer whose day field is above 31 when the month
   is known, a shape Belgium's social security register documents; with an unknown month the day
