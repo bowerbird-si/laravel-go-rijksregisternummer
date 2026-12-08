@@ -1,7 +1,6 @@
 package rrn_test
 
 import (
-	"errors"
 	"strings"
 	"testing"
 
@@ -10,30 +9,33 @@ import (
 
 // TestErrorsNeverContainTheInput: no error of the parsers names the text it
 // rejected, whichever of the six errors it is, through a string or through
-// bytes. A number is personal data, and an error goes into logs.
+// bytes. Each reader gives the sentinel itself, so nothing can be appended to
+// its fixed message, in the spelling of the input or in another. A number is
+// personal data, and an error goes into logs.
 func TestErrorsNeverContainTheInput(t *testing.T) {
 	number := aNumber(t).Digits()
 	yy, mm, dd, seq := number[:2], number[2:4], number[4:6], number[6:9]
 	later := bornLater(number)
 	for _, c := range []struct {
+		name string
 		text string
 		want error
 	}{
-		{number[:10], rrn.ErrInvalidLength},
-		{number + "x", rrn.ErrInvalidLength},
-		{number + "0", rrn.ErrInvalidLength},
-		{number[:2] + "." + number[2:4] + "." + number[4:6] + "-" + number[6:9] + "." + number[9:] + "\n", rrn.ErrInvalidLength},
-		{number[:10] + "x", rrn.ErrInvalidCharacters},
-		{strings.Repeat("x", 11), rrn.ErrInvalidCharacters},
-		{"abcdefghijk", rrn.ErrInvalidCharacters},
-		{wrongCheck(number), rrn.ErrInvalidChecksum},
-		{craft(yy+"13"+dd+seq, later), rrn.ErrInvalidMonth},
-		{craft(yy+"99"+dd+seq, later), rrn.ErrInvalidMonth},
-		{craft(yy+"02"+"30"+seq, later), rrn.ErrInvalidDate},
-		{craft(yy+"04"+"31"+seq, later), rrn.ErrInvalidDate},
-		{craft(yy+mm+"00"+seq, later), rrn.ErrInvalidDate},
-		{craft(yy+mm+dd+"000", later), rrn.ErrSequenceOutOfRange},
-		{craft(yy+mm+dd+"999", later), rrn.ErrSequenceOutOfRange},
+		{"ten digits", number[:10], rrn.ErrInvalidLength},
+		{"eleven digits and a letter", number + "x", rrn.ErrInvalidLength},
+		{"twelve digits", number + "0", rrn.ErrInvalidLength},
+		{"the human form and a newline", human(number) + "\n", rrn.ErrInvalidLength},
+		{"ten digits and a letter", number[:10] + "x", rrn.ErrInvalidCharacters},
+		{"eleven x's", strings.Repeat("x", 11), rrn.ErrInvalidCharacters},
+		{"eleven other letters", "abcdefghijk", rrn.ErrInvalidCharacters},
+		{"a wrong check digit", wrongCheck(number), rrn.ErrInvalidChecksum},
+		{"month 13", craft(yy+"13"+dd+seq, later), rrn.ErrInvalidMonth},
+		{"month 99", craft(yy+"99"+dd+seq, later), rrn.ErrInvalidMonth},
+		{"30 February", craft(yy+"02"+"30"+seq, later), rrn.ErrInvalidDate},
+		{"31 April", craft(yy+"04"+"31"+seq, later), rrn.ErrInvalidDate},
+		{"day 0", craft(yy+mm+"00"+seq, later), rrn.ErrInvalidDate},
+		{"sequence 0", craft(yy+mm+dd+"000", later), rrn.ErrSequenceOutOfRange},
+		{"sequence 999", craft(yy+mm+dd+"999", later), rrn.ErrSequenceOutOfRange},
 	} {
 		for name, call := range map[string]func(string) error{
 			"Parse":         func(s string) error { _, err := rrn.Parse(s); return err },
@@ -42,15 +44,10 @@ func TestErrorsNeverContainTheInput(t *testing.T) {
 			"Scan":          func(s string) error { return (&rrn.Number{}).Scan(s) },
 			"Scan of bytes": func(s string) error { return (&rrn.Number{}).Scan([]byte(s)) },
 		} {
-			err := call(c.text)
-			if err == nil {
-				t.Fatalf("%s accepted a text it must reject", name)
-			}
-			if !errors.Is(err, c.want) {
-				t.Errorf("%s gave %v for a text it must refuse with %v", name, err, c.want)
-			}
-			if strings.Contains(err.Error(), c.text) || strings.Contains(err.Error(), number) {
-				t.Errorf("%s's error message contains the input", name)
+			// The failure names the reader, the case and the sentinel, never
+			// the error: an error that named its input would print it here.
+			if err := call(c.text); err != c.want {
+				t.Errorf("%s of a text with %s gave an error that is not %v itself", name, c.name, c.want)
 			}
 		}
 	}
@@ -58,11 +55,13 @@ func TestErrorsNeverContainTheInput(t *testing.T) {
 
 // TestCleanedDigitsAreInNoMessage: Parse, UnmarshalText and Scan remove the
 // separators of a text before they check it, and the digits that makes are in
-// no input as such. For a text with separators, wrong in each way the
-// cleaning can reach, the error is the sentinel itself, so nothing is
-// appended to its fixed message, and the panic of MustParse is the fixed
-// prefix and that message. ParseDigits is left out: it takes digits only, so
-// a text with separators fails it before any check.
+// no input as such. For a text with separators, with a digit missing, with a
+// digit too many, with a letter for a digit, with wrong check digits, with an
+// impossible month, an impossible date or a sequence out of range, the error
+// is the sentinel itself, so nothing is appended to its fixed message, and
+// the panic of MustParse is the fixed prefix and that message. ParseDigits
+// is left out: it removes no separators, so each of these texts fails it as
+// text that is not 11 digits.
 func TestCleanedDigitsAreInNoMessage(t *testing.T) {
 	number := aNumber(t).Digits()
 	yy, mm, dd, seq := number[:2], number[2:4], number[4:6], number[6:9]
@@ -72,6 +71,9 @@ func TestCleanedDigitsAreInNoMessage(t *testing.T) {
 		cleaned string
 		want    error
 	}{
+		{"a digit missing", number[:10], rrn.ErrInvalidLength},
+		{"a digit too many", number + "0", rrn.ErrInvalidLength},
+		{"a letter for a digit", number[:5] + "x" + number[6:], rrn.ErrInvalidCharacters},
 		{"wrong check digits", wrongCheck(number), rrn.ErrInvalidChecksum},
 		{"an impossible month", craft(yy+"13"+dd+seq, later), rrn.ErrInvalidMonth},
 		{"an impossible date", craft(yy+"02"+"30"+seq, later), rrn.ErrInvalidDate},

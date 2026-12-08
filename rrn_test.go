@@ -354,15 +354,18 @@ func TestCreateRejectsWhatPHPAccepts(t *testing.T) {
 		{"bad date and bad sequence", rrn.BornOn(2093, time.February, 30), 0, k, rrn.ErrInvalidDate},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			// Each gives the sentinel itself, so nothing can be appended to
+			// its fixed message. The failure names the sentinel, never the
+			// error.
 			n, err := rrn.Create(tc.birth, tc.seq, tc.kind)
-			if !errors.Is(err, tc.want) {
-				t.Fatalf("Create error = %v, want %v", err, tc.want)
+			if err != tc.want {
+				t.Fatalf("Create gave an error that is not %v itself", tc.want)
 			}
 			if !n.IsZero() {
 				t.Error("an error came with a number")
 			}
-			if _, err := rrn.ComputeCheckDigits(tc.birth, tc.seq, tc.kind); !errors.Is(err, tc.want) {
-				t.Errorf("ComputeCheckDigits error = %v, want %v", err, tc.want)
+			if _, err := rrn.ComputeCheckDigits(tc.birth, tc.seq, tc.kind); err != tc.want {
+				t.Errorf("ComputeCheckDigits gave an error that is not %v itself", tc.want)
 			}
 		})
 	}
