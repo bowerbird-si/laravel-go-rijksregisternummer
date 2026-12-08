@@ -25,8 +25,8 @@ import (
 const (
 	digits        = "93091700377"
 	human         = "93.09.17-003.77"
-	anyMessage    = "The national number field must be a valid Belgian national register number."
-	digitsMessage = "The national number field must be an 11-digit Belgian national register number."
+	anyMessage    = "This field must be a valid national register number."
+	digitsMessage = "This field must be an 11-digit national register number."
 )
 
 // RegistrationForm is the form of the validation guide.
@@ -497,19 +497,35 @@ func TestKeysWithDotsAndUnrelatedInput(t *testing.T) {
 	post("/item", `{"item":{"national_number":"bad"},"item.national_number":"`+digits+`"}`, 422)
 }
 
-// TestANumberAsAMapKeyComesBackInTheErrors is the documented limit of the
-// messages. The rules' own messages name the field and never the number, but
-// the framework puts a submitted map key into its message and under errors.
-// So a form must not take a number as a key.
-func TestANumberAsAMapKeyComesBackInTheErrors(t *testing.T) {
+// TestANumberAsAMapKeyIsInNoMessage: the rules' default messages are fixed
+// text, so a submitted map key, which is part of its field's name, is in no
+// message: neither in the message of the 422 nor in a field's messages. The
+// framework still puts the key under errors, as the key of its entry: so a
+// form must not take a number as a key.
+func TestANumberAsAMapKeyIsInNoMessage(t *testing.T) {
 	client := newTestApp(t)
 	body := `{"payments":{"` + digits + `":{"national_number":"bad"}}}`
 	res := client.PostBody("/api/batch", "application/json", []byte(body))
-	if res.Status != 422 || !strings.Contains(res.Body, "field must be a valid Belgian national register number.") {
+	var rejected struct {
+		Message string              `json:"message"`
+		Errors  map[string][]string `json:"errors"`
+	}
+	if res.Status != 422 || json.Unmarshal([]byte(res.Body), &rejected) != nil {
 		t.Fatalf("a bad number under a map key gave %d", res.Status)
 	}
-	if !strings.Contains(res.Body, digits) {
-		t.Error("the framework no longer puts a submitted map key into the 422: the guide's warning is out of date")
+	if rejected.Message != anyMessage {
+		t.Error("the message of the 422 is not the rule's fixed text")
+	}
+	if len(rejected.Errors) != 1 {
+		t.Fatalf("the 422 has %d entries under errors, want one", len(rejected.Errors))
+	}
+	for field, messages := range rejected.Errors {
+		if !strings.Contains(field, digits) {
+			t.Error("the framework no longer puts a submitted map key under errors: the guide's warning is out of date")
+		}
+		if len(messages) != 1 || messages[0] != anyMessage {
+			t.Error("the message under a map key is not the rule's fixed text")
+		}
 	}
 }
 

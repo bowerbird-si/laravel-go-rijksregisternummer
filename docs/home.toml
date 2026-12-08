@@ -20,7 +20,7 @@ text = "fmt prints xx.xx.xx-xxx.xx for a nonzero Number with every verb it hands
 
 [[feature]]
 title = "Validation rules for Laravel for Go"
-text = "rrnrule.Any and rrnrule.Digits check a submitted field. They fail every value that is not the text that was sent, and their default messages name the field only."
+text = "rrnrule.Any and rrnrule.Digits check a submitted field. They fail every value that is not the text that was sent, and their default messages are fixed text that names no field."
 
 [[feature]]
 title = "Standard library only"

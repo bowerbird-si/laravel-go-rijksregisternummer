@@ -36,7 +36,7 @@ tests that hold each control, is in [`design/threat-model.md`](../design/threat-
   that is present and not blank; through a request, after the framework's `TrimStrings`
   middleware. It then fails every value that is not the text that was submitted: a field typed
   `rrn.Number` bound from request input, a named string type with `UnmarshalText`, and
-  `json.Number`. Their default messages name the field only.
+  `json.Number`. Their default messages are fixed text, and name no field and no value.
 - **It checks its own numbers.** Every number in this repository is made up. Each is listed in the
   test fixtures' inventory, `testdata/conformance/synthetic.json`, or is one the register never
   assigns, by the fixtures owner's rule. A number of the inventory is for a birth year from 2090
@@ -63,13 +63,16 @@ tests that hold each control, is in [`design/threat-model.md`](../design/threat-
 - **The session.** When a browser form fails validation, Laravel flashes the submitted fields.
   Keep the number out with `DontFlash`: see [Validation in Laravel for Go](validation.md).
 - **Names.** Do not use a number as a field name, a map key or a label. The framework puts those
-  into its messages and under `errors`, so a number there comes back in the response.
+  under `errors`, and into the messages of its own rules, so a number there comes back in the
+  response. The package's rules name no field in their messages: a field inside a map is named by
+  a key that was submitted.
 - **Query filters.** A filter value that fails its rules is dropped, and the request goes on with
   the default: 200. It gets a 400 instead when the parameter cannot be dropped because the field
   is required, or when the default it falls back to fails a rule. When the number must constrain
   a lookup, check that the filter holds one before the lookup.
-- **Messages you write.** The rules' default messages name the field only. A `Message` text, a label
-  or a `rule.Message` text of your own can name anything: keep the number out of them.
+- **Messages you write.** The rules' default messages are fixed text. A `Message` text, a label or
+  a `rule.Message` text of your own can name anything, and a `:attribute` in it is the field's path
+  when no label is set: keep the number out of them, and write them as fixed text.
 - **Issuance.** The package checks the format the PHP package checks. It does not know whether the
   register assigned a number, and it rejects a bisnummer whose day field is above 31 when the month
   is known, a shape Belgium's social security register documents; with an unknown month the day

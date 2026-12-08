@@ -30,7 +30,7 @@ func ExampleDigits() {
 	fmt.Println(errs.Messages("national_number")[0])
 	// Output:
 	// valid: false
-	// The national number field must be an 11-digit Belgian national register number.
+	// This field must be an 11-digit national register number.
 }
 
 // ExampleRoute checks a number submitted to a handler, and keeps the number out
@@ -85,5 +85,5 @@ func ExampleRoute() {
 	}
 	// Output:
 	// 200 2093
-	// 422 The national number field must be an 11-digit Belgian national register number. [The national number field must be an 11-digit Belgian national register number.]
+	// 422 This field must be an 11-digit national register number. [This field must be an 11-digit national register number.]
 }

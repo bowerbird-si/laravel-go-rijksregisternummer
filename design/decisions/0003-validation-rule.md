@@ -2,6 +2,8 @@
 
 Date: 2026-12-05
 
+Amended: 2026-12-08, before the first release: the default messages.
+
 ## Context
 
 PHP's package has no validation rule. A Laravel app checks a number with `isValid()` on the cleaned
@@ -25,6 +27,13 @@ framework does not treat the zero value of a struct type as empty
 A number is personal data, and Laravel flashes submitted fields to the session when a browser form
 fails.
 
+Laravel for Go builds a field's label from its path when the field has no label, and keeps a path
+that has an index in it as it is (`defaultLabel` in `validation/messages.go`, v0.2.0). The path of a
+field inside a map holds the key that was submitted. So a message with `:attribute` carried that
+key: a batch form keyed by a number answered "The payments.<number>.national_number field must be
+…". The Rust port of the same PHP package, `laravel-rust-rijksregisternummer`, made the message of
+its rule fixed text for that reason.
+
 ## Decision
 
 - `rrnrule.Rule` is one comparable type with two constructors: `Any` (what `rrn.Parse` accepts, as
@@ -47,8 +56,11 @@ fails.
   `validation.Sometimes[rrn.Number]` that starts without `Present`, which skips every rule. Without
   request input, where the value was set in code, `Any` accepts a typed value that holds a number
   and rejects the zero value. `Digits` rejects a typed value whenever the rule runs.
-- The default messages name the field, never the number. The package doc, the example and the guide
-  set `web.Errors{DontFlash: …}` for the field.
+- The default messages are fixed text, the same for every field: "This field must be a valid national
+  register number." and "This field must be an 11-digit national register number." They name no field
+  and no value. A message given with `Message` is the caller's: the package doc, the example and the
+  guide say to write it as fixed text, because its `:attribute` is the field's label, or its path
+  when no label is set. They set `web.Errors{DontFlash: …}` for the field.
 
 ## Consequences
 
@@ -60,3 +72,5 @@ fails.
   name says is worse. The guide says to bind the number as a `string`.
 - `rule.Required` alone still passes a zero `rrn.Number` without a request; `rrnrule.Any()` catches it.
 - The two default messages are part of the contract: changing one is a breaking change.
+- A submitted map key still comes back in a 422, as the key of the entry under `errors`: that is the
+  framework's shape, and the guide says to keep numbers out of field names, map keys and labels.

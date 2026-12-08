@@ -39,8 +39,9 @@ design is shared with laravel-rust-rijksregisternummer, which owns the test fixt
   middleware, `rrnrule.Any` and `rrnrule.Digits` fail every value they cannot trust to be the
   submitted text: a field typed `rrn.Number` bound from request input, a named string type with
   `UnmarshalText`, and `json.Number` (`rrnrule/rule_test.go::TestTypesThatReadTextFail`,
-  `TestTypedFieldInARequest`). Their default messages name the field only
-  (`rrnrule/rule_test.go::TestMessages`).
+  `TestTypedFieldInARequest`). Their default messages are fixed text, the same for every field:
+  a field inside a map is named by a key that was submitted, and a message that named the field
+  would carry it (`rrnrule/rule_test.go::TestANumberAsAMapKeyIsInNoMessage`, `TestMessages`).
 - **Query filters.** With `QueryInto`, `Any` fails a typed default as soon as the query has a parameter,
   and the request then loses data or fails. The guide says to bind the number as a `*string`, and what
   happens to the other parameters (`rrnrule/query_test.go`).
@@ -78,8 +79,8 @@ design is shared with laravel-rust-rijksregisternummer, which owns the test fixt
   a value that holds a `Number` by its fields.
 - **Outside the package.** The application's own logs of request bodies, access logs with a query string,
   browser history, and error bags: the guide says to send a number in a request body, to keep it out of
-  flashed input with `DontFlash`, and out of field names, map keys and labels, which the framework puts
-  into error messages.
+  flashed input with `DontFlash`, and out of field names, map keys and labels, which the framework
+  puts under `errors` and into the messages of its own rules.
 - **Issuance.** The package checks the format the pinned PHP package checks. It does not know whether the
   register assigned a number, and it does not check every number the register's own rules describe.
 

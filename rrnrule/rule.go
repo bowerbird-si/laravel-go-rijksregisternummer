@@ -18,10 +18,13 @@ const (
 	modeDigits             // exactly 11 digits
 )
 
-// The default message of each mode. Placeholders such as :attribute expand.
+// The default message of each mode: fixed text, the same for every field. It
+// names no field and no value. A field inside a map is named by a key that
+// was submitted, and the framework puts a field's name where :attribute
+// stands, so a default message has no placeholder.
 const (
-	anyMessage    = "The :attribute field must be a valid Belgian national register number."
-	digitsMessage = "The :attribute field must be an 11-digit Belgian national register number."
+	anyMessage    = "This field must be a valid national register number."
+	digitsMessage = "This field must be an 11-digit national register number."
 )
 
 // Rule is a Laravel for Go validation rule that checks a Belgian
@@ -59,28 +62,30 @@ var _ validation.Rule = Rule{}
 // removed, then a valid number. It is PHP's new Rijksregisternummer($v). The
 // handler reads the field with rrn.Parse.
 //
-// Its message is "The :attribute field must be a valid Belgian national register
-// number.".
+// Its message is "This field must be a valid national register number.": fixed
+// text, the same for every field.
 func Any() Rule { return Rule{mode: modeAny} }
 
 // Digits returns a Rule that accepts exactly 11 digits that make a valid
 // number. It is PHP's RijksregisternummerHelper::isValid. The handler reads the
 // field with rrn.ParseDigits.
 //
-// Its message is "The :attribute field must be an 11-digit Belgian national
-// register number.".
+// Its message is "This field must be an 11-digit national register number.":
+// fixed text, the same for every field.
 func Digits() Rule { return Rule{mode: modeDigits} }
 
 // Message returns a copy of r that reports text instead of its default message.
-// Placeholders such as :attribute still expand.
+// Placeholders such as :attribute still expand: to the field's label, or, when
+// it has none, to its path, which holds the submitted key of a map. So write
+// fixed text there too.
 func (r Rule) Message(text string) Rule {
 	r.message = text
 	return r
 }
 
 // Validate checks field against r. It returns nil, or a *validation.Failure
-// whose Rule is "rrn". It returns no other error. The default message names
-// the field only; a message given with Message is the caller's.
+// whose Rule is "rrn". It returns no other error. The default message is
+// fixed text; a message given with Message is the caller's.
 func (r Rule) Validate(ctx context.Context, field validation.Field) error {
 	if r.check(field) {
 		return nil

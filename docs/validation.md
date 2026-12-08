@@ -37,10 +37,12 @@ app, err := laravel.New(laravel.Options{
 })
 ```
 
-The other fields are still flashed; the person types the number again. The rules' messages name the
-field, never the number, and the `Message` texts you write should do the same. So should field names,
-map keys and labels: the framework puts them into its messages and under `errors`. A number used as a
-key of a map, as in a batch form, comes back in the 422.
+The other fields are still flashed; the person types the number again. The rules' default messages are
+fixed text: they name no field and no value, because a field inside a map is named by a key that was
+submitted. Keep the `Message` texts you write fixed too: their `:attribute` is the field's label, or its
+path when no label is set. Keep numbers out of field names, map keys and labels as well: the framework
+puts those under `errors`, and into the messages of its own rules. A number used as a key of a map,
+as in a batch form, comes back in the 422 as the key of an entry, in no message.
 
 `DontFlash` keeps the number out of the session. It does not keep it out of a browser's history or out
 of an access log: a query string is stored in both. Send the number in a request body.
@@ -67,7 +69,7 @@ a wrong check digit, `"93091700378"`, gets a 422. Its JSON has the message and, 
 field's messages (the order of the two keys is not fixed):
 
 ```json
-{"message":"The national number field must be an 11-digit Belgian national register number.","errors":{"national_number":["The national number field must be an 11-digit Belgian national register number."]}}
+{"message":"This field must be an 11-digit national register number.","errors":{"national_number":["This field must be an 11-digit national register number."]}}
 ```
 
 `ExampleRoute` in `rrnrule/example_test.go` sends both numbers to a route like this one, and runs in
@@ -79,8 +81,8 @@ The rules need `go.laravel.com` v0.2.0. The `rrn` package itself does not import
 
 | Rule | Accepts | Default message |
 | --- | --- | --- |
-| `rrnrule.Any()` | What `rrn.Parse` accepts: the 11 digits after removing dots, dashes and spaces, so `93.09.17-003.77`, `93 09 17 003 77` and `93091700377` | The :attribute field must be a valid Belgian national register number. |
-| `rrnrule.Digits()` | Exactly 11 ASCII digits, like `rrn.ParseDigits` and PHP's `isValid()` | The :attribute field must be an 11-digit Belgian national register number. |
+| `rrnrule.Any()` | What `rrn.Parse` accepts: the 11 digits after removing dots, dashes and spaces, so `93.09.17-003.77`, `93 09 17 003 77` and `93091700377` | This field must be a valid national register number. |
+| `rrnrule.Digits()` | Exactly 11 ASCII digits, like `rrn.ParseDigits` and PHP's `isValid()` | This field must be an 11-digit national register number. |
 
 Each constructor returns an `rrnrule.Rule`, which implements `validation.Rule`. The zero
 `rrnrule.Rule` behaves like `Any`. Both rules check the check digits, the month, the date and the
@@ -106,6 +108,10 @@ The framework's `rule.Message` works too, and takes precedence over `Message`:
 ```go
 rule.Field(&f.NationalNumber, rule.Message(rrnrule.Any(), "Check the :attribute."))
 ```
+
+Without a label, `:attribute` is the field's path, and the path of a field inside a map holds the
+key that was submitted. So write a message of your own as fixed text, as the defaults are, or give
+the field a label.
 
 ## Optional fields
 
