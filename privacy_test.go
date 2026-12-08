@@ -60,8 +60,8 @@ func TestErrorsNeverContainTheInput(t *testing.T) {
 // impossible month, an impossible date or a sequence out of range, the error
 // is the sentinel itself, so nothing is appended to its fixed message, and
 // the panic of MustParse is the fixed prefix and that message. ParseDigits
-// is left out: it removes no separators, so each of these texts fails it as
-// text that is not 11 digits.
+// is left out: it removes no separators. TestParseDigitsTakesDigitsOnly
+// holds what it gives for a text with separators.
 func TestCleanedDigitsAreInNoMessage(t *testing.T) {
 	number := aNumber(t).Digits()
 	yy, mm, dd, seq := number[:2], number[2:4], number[4:6], number[6:9]
@@ -109,6 +109,34 @@ func mustParsePanic(text string) (message string) {
 	}()
 	rrn.MustParse(text)
 	return ""
+}
+
+// TestParseDigitsTakesDigitsOnly: ParseDigits removes no separators. A text
+// with separators gives rrn.ErrInvalidLength itself, a number or not, so
+// nothing of the text is appended to the error.
+func TestParseDigitsTakesDigitsOnly(t *testing.T) {
+	number := aNumber(t).Digits()
+	yy, mm, dd, seq := number[:2], number[2:4], number[4:6], number[6:9]
+	later := bornLater(number)
+	for _, c := range []struct {
+		name    string
+		cleaned string
+	}{
+		{"a number", number},
+		{"a wrong check digit", wrongCheck(number)},
+		{"an impossible month", craft(yy+"13"+dd+seq, later)},
+		{"an impossible date", craft(yy+"02"+"30"+seq, later)},
+		{"a sequence out of range", craft(yy+mm+dd+"000", later)},
+	} {
+		for _, form := range []struct {
+			name string
+			text func(string) string
+		}{{"human", human}, {"spaced", spaced}} {
+			if _, err := rrn.ParseDigits(form.text(c.cleaned)); err != rrn.ErrInvalidLength {
+				t.Errorf("ParseDigits of the %s text of %s gave an error that is not rrn.ErrInvalidLength itself", form.name, c.name)
+			}
+		}
+	}
 }
 
 // TestScanNamesTheKindNotTheValue: Scan's error for a value it cannot read

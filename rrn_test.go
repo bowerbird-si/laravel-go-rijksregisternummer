@@ -2,8 +2,6 @@ package rrn_test
 
 import (
 	"encoding/json"
-	"errors"
-	"strings"
 	"testing"
 	"time"
 
@@ -192,18 +190,18 @@ func TestParseDigitsReportsWhy(t *testing.T) {
 		{"an impossible date and sequence 0", craft(yy+"02"+"30"+"000", later), rrn.ErrInvalidDate},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			// The error is the sentinel itself, so nothing can be appended to
+			// its fixed message. The failure names the sentinel, never the
+			// error.
 			n, err := rrn.ParseDigits(tc.input)
-			if !errors.Is(err, tc.want) {
-				t.Fatalf("ParseDigits error = %v, want %v", err, tc.want)
+			if err != tc.want {
+				t.Fatalf("ParseDigits gave an error that is not %v itself", tc.want)
 			}
 			if !n.IsZero() {
 				t.Error("an error came with a number")
 			}
 			if rrn.ValidDigits(tc.input) {
 				t.Error("ValidDigits is true")
-			}
-			if err != nil && len(tc.input) == 11 && strings.Contains(err.Error(), tc.input) {
-				t.Error("the error contains the input")
 			}
 		})
 	}
@@ -214,8 +212,8 @@ func TestParseDigitsReportsWhy(t *testing.T) {
 	for _, first := range []int{20, 40} {
 		for month := first + 1; month <= first+12; month++ {
 			for _, day := range []int{32, 62, 99} {
-				if _, err := rrn.ParseDigits(craft(yy+two(month)+two(day)+seq, later)); !errors.Is(err, rrn.ErrInvalidDate) {
-					t.Errorf("a bisnummer of month digits %d with day digits %d: ParseDigits gave %v, want rrn.ErrInvalidDate", month, day, err)
+				if _, err := rrn.ParseDigits(craft(yy+two(month)+two(day)+seq, later)); err != rrn.ErrInvalidDate {
+					t.Errorf("a bisnummer of month digits %d with day digits %d: ParseDigits gave an error that is not rrn.ErrInvalidDate itself", month, day)
 				}
 			}
 		}
@@ -666,8 +664,8 @@ func TestParsingAllocatesNothing(t *testing.T) {
 			t.Fatal(err)
 		}
 		// A long text is rejected after its length is read.
-		if _, err := rrn.Parse(longString); !errors.Is(err, rrn.ErrInvalidLength) {
-			t.Fatal(err)
+		if _, err := rrn.Parse(longString); err != rrn.ErrInvalidLength {
+			t.Fatal("a long text did not give rrn.ErrInvalidLength itself")
 		}
 	})
 	if allocs != 0 {

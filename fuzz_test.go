@@ -12,7 +12,8 @@ import (
 
 // FuzzParse gives every parser any input and checks four things: it does not
 // panic, it answers what the oracle (oracle_test.go) says, the parsers agree
-// with each other, and no error names its input.
+// with each other, and each error is the sentinel itself, so that no error
+// names its input.
 //
 // The corpus is the fixtures' inventory, made of made-up numbers, and a few
 // shapes without a number. It holds nothing anybody could be assigned. Go
@@ -50,9 +51,7 @@ func FuzzParse(f *testing.F) {
 			t.Fatal("Clean does not do what it documents")
 		}
 		if err != nil {
-			if len(s) >= 6 && strings.Contains(err.Error(), s) {
-				t.Fatal("an error message contains the input")
-			}
+			// sameError held the error to the sentinel itself above.
 			return
 		}
 		// A valid number reads back from both of its forms.

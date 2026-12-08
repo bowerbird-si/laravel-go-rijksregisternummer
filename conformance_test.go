@@ -2,7 +2,6 @@ package rrn_test
 
 import (
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -178,13 +177,12 @@ func checkDivergences(t *testing.T, group string) {
 	}
 }
 
-// sameError reports whether err is the expected error: both nil, or err wraps
-// the expected sentinel.
+// sameError reports whether err is the expected error: both nil, or err is
+// the expected sentinel itself. The package gives its sentinels as they are,
+// so an error that wraps one, with anything appended, is not the expected.
+// The conformance tests and the fuzzer hold the package to it.
 func sameError(err, expected error) bool {
-	if expected == nil {
-		return err == nil
-	}
-	return errors.Is(err, expected)
+	return err == expected
 }
 
 // sameNumber fails unless the Go number equals PHP's machine format.
