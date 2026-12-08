@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
@@ -281,6 +282,14 @@ func newTestAppFlashing(t *testing.T, dontFlash ...string) *laraveltest.Client {
 					}
 					return web.Text(form.NationalNumber)
 				})
+				// A handler that names its error bag (TestAFailedBrowserFormFlashesTheErrors).
+				route.Post("/register-in", func(r *web.Request) *web.Response {
+					form, err := r.ValidateIn[RegistrationForm]("fixed-bag")
+					if err != nil {
+						return web.Fail(err)
+					}
+					return web.Text(form.NationalNumber)
+				})
 				route.Post("/batch", func(r *web.Request) *web.Response { return ok[batchForm](r) })
 				route.Post("/message-batch", func(r *web.Request) *web.Response { return ok[messageBatchForm](r) })
 			},
@@ -373,6 +382,21 @@ func assertBodyIs(t *testing.T, res *webtest.Response, status int, name, body st
 	}
 }
 
+// assertRedirectsTo fails the test unless the response to the request the
+// test sent is a redirect to location. The failure names the case only: the
+// framework's own assertion prints the response, which can hold what was
+// submitted.
+func assertRedirectsTo(t *testing.T, res *webtest.Response, location, name string) {
+	t.Helper()
+	sent := res
+	if len(res.Redirects) > 0 {
+		sent = res.Redirects[0]
+	}
+	if sent.Status != http.StatusFound || sent.Header.Get("Location") != location {
+		t.Errorf("%s: the response is not the redirect the guide describes", name)
+	}
+}
+
 // flashed returns the session of the request the test sent, which holds what
 // that request flashed for the next request.
 func flashed(t *testing.T, res *webtest.Response) *session.Session {
@@ -409,6 +433,15 @@ func assertFlashedErrors(t *testing.T, s *session.Session, name, bag, path, mess
 	errs := s.Errors(bag)
 	if got := errs.Messages(path); len(errs) != 1 || len(got) != 1 || got[0] != message {
 		t.Errorf("%s: the errors in the session are not one message under the field's path, as the guide says", name)
+	}
+}
+
+// assertNoFlashedErrors fails the test unless bag holds no errors. The
+// failure names the case only.
+func assertNoFlashedErrors(t *testing.T, s *session.Session, name, bag string) {
+	t.Helper()
+	if len(s.Errors(bag)) != 0 {
+		t.Errorf("%s: errors are flashed in a bag the guide says holds none", name)
 	}
 }
 
@@ -464,12 +497,15 @@ func TestModesAndHTTPForms(t *testing.T) {
 	// Digits accepts exactly 11 digits, with outer whitespace trimmed by Laravel.
 	post("/digits", `{"national_number":"`+digits+`"}`, 200)
 	post("/digits", `{"national_number":" 93091700377 "}`, 200)
+	// Every other value is rejected with the rule's default message, at the
+	// top and under the field, and with nothing else in the response.
+	defaults := map[string]string{"/any": anyMessage, "/digits": digitsMessage}
 	for _, path := range []string{"/any", "/digits"} {
 		for _, body := range []string{`"93.09.17-003.77"`, `"93091700378"`, `"9309170037"`, `"930917003777"`, `"abcdefghijk"`, `"not a number"`, `"٩٣٠٩١٧٠٠٣٧٧"`} {
 			if path == "/any" && body == `"93.09.17-003.77"` {
 				continue
 			}
-			post(path, `{"national_number":`+body+`}`, 422)
+			assertRejected(t, client.PostBody("/api"+path, "application/json", []byte(`{"national_number":`+body+`}`)), 422, "a rejected value under "+path[1:], "national_number", defaults[path])
 		}
 	}
 	assertRejected(t, client.PostJSON("/api/any", map[string]any{"national_number": "93091700378"}), 422, "a wrong check digit under Any", "national_number", anyMessage)
@@ -477,13 +513,13 @@ func TestModesAndHTTPForms(t *testing.T) {
 
 	// A named string type without UnmarshalText is read as a string.
 	post("/named", `{"national_number":"93.09.17-003.77"}`, 200)
-	post("/named", `{"national_number":"nope"}`, 422)
+	assertRejected(t, client.PostBody("/api/named", "application/json", []byte(`{"national_number":"nope"}`)), 422, "a named string type, a rejected value", "national_number", anyMessage)
 
 	// A browser form: the number is not flashed into the session, the other
 	// field is, and the errors are.
 	assertBodyIs(t, client.From("/register").Post("/register", url.Values{"name": {"Jane"}, "national_number": {digits}}), 200, "an accepted browser form", digits)
 	res := client.From("/register").Post("/register", url.Values{"name": {"Jane"}, "national_number": {"93091700378"}})
-	res.AssertRedirect("/register")
+	assertRedirectsTo(t, res, "/register", "a failed browser form")
 	s := flashed(t, res)
 	assertFlashedErrors(t, s, "a failed browser form", "", "national_number", digitsMessage)
 	assertOldInput(t, s, "a failed browser form", "name", "Jane")
@@ -491,7 +527,7 @@ func TestModesAndHTTPForms(t *testing.T) {
 	// A blank number is skipped by the rule, and rule.Required catches it:
 	// that is what rule.Required is for, as the guide says.
 	res = client.From("/register").Post("/register", url.Values{"name": {"Jane"}, "national_number": {"   "}})
-	res.AssertRedirect("/register")
+	assertRedirectsTo(t, res, "/register", "a blank number")
 	assertFlashedErrors(t, flashed(t, res), "a blank number", "", "national_number", "The national number field is required.")
 }
 
@@ -515,7 +551,8 @@ func TestOptionalSometimesAndNonStringInputs(t *testing.T) {
 
 	// A JSON number is not a string: the binder refuses it on a field typed as
 	// text with its own message, and the rule refuses it on a field typed any,
-	// with its own. A JSON number with a leading zero is not JSON at all.
+	// with its own. A JSON number with a leading zero is not JSON at all: the
+	// framework answers 400 with one message, and no field.
 	for _, path := range []string{"/any", "/digits", "/sometimes"} {
 		assertRejected(t, client.PostJSON("/api"+path, map[string]any{"national_number": 93091700377}), 422, "a JSON number, "+path,
 			"national_number", "The national number field must be a string.")
@@ -525,7 +562,7 @@ func TestOptionalSometimesAndNonStringInputs(t *testing.T) {
 	for name, value := range map[string]any{"a bool": true, "a list": []any{}, "a map": map[string]any{}} {
 		assertRejected(t, client.PostJSON("/api/any-field", map[string]any{"national_number": value}), 422, "an any field with "+name, "national_number", anyMessage)
 	}
-	assertStatusIs(t, client.PostBody("/api/any", "application/json", []byte(`{"national_number":093091700377}`)), 400, "a JSON number with a leading zero")
+	assertBodyIs(t, client.PostBody("/api/any", "application/json", []byte(`{"national_number":093091700377}`)), 400, "a JSON number with a leading zero", `{"message":"The request body is not valid JSON."}`)
 }
 
 // TestTypesThatReadTextFail: the binder hands the digits of a JSON number to
@@ -636,7 +673,7 @@ func TestTypedFieldWithoutARequest(t *testing.T) {
 		t.Helper()
 		errs, err := validation.Validator{}.Validate(ctx, validation.Input{Target: form})
 		if err != nil {
-			t.Fatal(err)
+			t.Fatal("Validate itself failed, before it judged the field")
 		}
 		if got := len(errs.Messages("national_number")) > 0; got != wantErrors {
 			t.Fatalf("%T: errors for the field = %v, want %v", form, got, wantErrors)
@@ -669,18 +706,16 @@ func TestTypedFieldWithoutARequest(t *testing.T) {
 // TestKeysWithDotsAndUnrelatedInput: a rule judges the field's own value only.
 func TestKeysWithDotsAndUnrelatedInput(t *testing.T) {
 	client := newTestApp(t)
-	for i, c := range []struct {
-		path, body string
-		want       int
-	}{
-		{"/batch", `{"payments":{"invoice.2026":{"national_number":"` + digits + `"}}}`, 200},
-		{"/batch", `{"payments":{"invoice.2026":{"national_number":` + digits + `}}}`, 422},
-		{"/batch", `{"payments":{"invoice.2026":{"national_number":"bad"}}}`, 422},
-		{"/item", `{"item":{"national_number":"` + digits + `"},"item.national_number":` + digits + `}`, 200},
-		{"/item", `{"item":{"national_number":"bad"},"item.national_number":"` + digits + `"}`, 422},
-	} {
-		assertStatusIs(t, client.PostBody("/api"+c.path, "application/json", []byte(c.body)), c.want, "a key with a dot, case "+strconv.Itoa(i))
-	}
+	// A failure names the case only: a response can hold what was submitted,
+	// under a submitted key.
+	assertStatusIs(t, client.PostBody("/api/batch", "application/json", []byte(`{"payments":{"invoice.2026":{"national_number":"`+digits+`"}}}`)), 200, "a key with a dot, the digits")
+	assertRejected(t, client.PostBody("/api/batch", "application/json", []byte(`{"payments":{"invoice.2026":{"national_number":`+digits+`}}}`)), 422, "a key with a dot, a JSON number",
+		"payments.invoice.2026.national_number", "The payments.invoice.2026.national number field must be a string.")
+	assertRejected(t, client.PostBody("/api/batch", "application/json", []byte(`{"payments":{"invoice.2026":{"national_number":"bad"}}}`)), 422, "a key with a dot, a rejected value",
+		"payments.invoice.2026.national_number", anyMessage)
+	assertStatusIs(t, client.PostBody("/api/item", "application/json", []byte(`{"item":{"national_number":"`+digits+`"},"item.national_number":`+digits+`}`)), 200, "a key with a dot beside a nested field, the digits")
+	assertRejected(t, client.PostBody("/api/item", "application/json", []byte(`{"item":{"national_number":"bad"},"item.national_number":"`+digits+`"}`)), 422, "a key with a dot beside a nested field, a rejected value",
+		"item.national_number", anyMessage)
 }
 
 // TestANumberAsAMapKeyIsInNoMessage: the rules' default messages are fixed
@@ -705,7 +740,7 @@ func TestMessages(t *testing.T) {
 		rule.Field(&form.NationalNumber, rrnrule.Any().Message("Enter a valid :attribute.")).Label("national register number"),
 	)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatal("Validate itself failed, before it judged the field")
 	}
 	if got := errs.Messages("national_number"); len(got) != 1 || got[0] != "Enter a valid national register number." {
 		t.Fatal("Message with a label did not give the first message of the guide")
@@ -714,7 +749,7 @@ func TestMessages(t *testing.T) {
 		rule.Field(&form.NationalNumber, rule.Message(rrnrule.Any().Message("ignored"), "Check the :attribute.")),
 	)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatal("Validate itself failed, before it judged the field")
 	}
 	if got := errs.Messages("national_number"); len(got) != 1 || got[0] != "Check the national number." {
 		t.Fatal("rule.Message without a label did not give the second message of the guide")
@@ -735,7 +770,7 @@ func TestMessages(t *testing.T) {
 			f := anyForm{NationalNumber: value}
 			errs, err := validation.Validate(ctx, &f, rule.Field(&f.NationalNumber, rule.Required, c.check))
 			if err != nil {
-				t.Fatal(err)
+				t.Fatal("Validate itself failed, before it judged the field")
 			}
 			if got := errs.Messages("national_number"); len(got) != 1 || got[0] != c.message {
 				t.Errorf("a rejected value gave %d messages for the field, and the first is not the rule's default message", len(got))
@@ -762,7 +797,7 @@ func TestALabelIsInMessagesOnly(t *testing.T) {
 			form := anyForm{NationalNumber: "invalid"}
 			errs, err := validation.Validate(ctx, &form, rule.Field(&form.NationalNumber, check))
 			if err != nil {
-				t.Fatal(err)
+				t.Fatal("Validate itself failed, before it judged the field")
 			}
 			if got := errs.Messages("national_number"); len(got) != 1 || got[0] != c.want {
 				t.Errorf("an empty Message gave a message that is not the default %q", c.want)
@@ -778,7 +813,7 @@ func TestALabelIsInMessagesOnly(t *testing.T) {
 	camel := camelForm{LastName: "invalid"}
 	errs, err := validation.Validate(ctx, &camel, rule.Field(&camel.LastName, rrnrule.Any().Message("Check the :attribute.")))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatal("Validate itself failed, before it judged the field")
 	}
 	if got := errs.Messages("LastName"); len(got) != 1 || got[0] != "Check the last name." {
 		t.Error("a field in camel case, without a label, did not get its path in lowercase words")
@@ -817,10 +852,10 @@ func TestTheFrameworksPlaceholders(t *testing.T) {
 	client := newTestApp(t)
 	// Keys too large for this or that are built here, not written out: a
 	// written number of that length has windows of eleven digits, and the
-	// repository's scan would have to judge each. Of these three, every window
-	// is a number the register never assigns by the owner's rule: the nines
-	// start with a year from 2090 on, and the others start so or fail the
-	// check digits on both bases.
+	// repository's scan would have to judge each. Every window of these three
+	// fails the check digits on both bases, by the owner's rule, and every
+	// window of the nines holds the sequence 999 too: so none is a number the
+	// register assigns, whatever year its first digits would read as.
 	tooLargeForAnInt := strconv.FormatUint(1<<63, 10)
 	largestInt := strconv.FormatUint(math.MaxInt, 10)
 	tooLargeForBoth := strings.Repeat("9", 21)
@@ -904,7 +939,7 @@ func TestTheFrameworksPlaceholders(t *testing.T) {
 	form := anyForm{NationalNumber: "invalid"}
 	errs, err := validation.Validate(ctx, &form, rule.Field(&form.NationalNumber, rrnrule.Any().Message("Check the :attribute.")).Label("literal :attribute"))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatal("Validate itself failed, before it judged the field")
 	}
 	if got := errs.Messages("national_number"); len(got) != 1 || got[0] != "Check the literal :attribute." {
 		t.Error("a label with a placeholder written in it did not go in as it is")
@@ -996,14 +1031,43 @@ func TestAFailedBrowserFormFlashesTheErrors(t *testing.T) {
 
 	// The framework keeps three field names out of the old input itself,
 	// password, password_confirmation and current_password, at any depth, and
-	// the top-level _form. The value of _form names the bag the errors are
-	// flashed in.
+	// the top-level _form. The value of a top-level _form names the bag the
+	// errors are flashed in, when the handler names none.
 	form.Set("_form", "batch")
 	s = flashed(t, post("/batch", "national_number"))
 	const framework = "the framework's own exclusions"
 	assertOldInput(t, s, framework, "password", nil)
 	assertOldInput(t, s, framework, "_form", nil)
 	assertFlashedErrors(t, s, framework, "batch", leaf, anyMessage)
+
+	// Under a map key it is the same: the three names are left out there too,
+	// and _form is not, and it names no bag there.
+	deep := url.Values{
+		"payments[" + digits + "][national_number]":       {"bad"},
+		"payments[" + digits + "][password]":              {"not-a-number"},
+		"payments[" + digits + "][password_confirmation]": {"not-a-number"},
+		"payments[" + digits + "][current_password]":      {"not-a-number"},
+		"payments[" + digits + "][account_password]":      {"not-a-number"},
+		"payments[" + digits + "][_form]":                 {"deep-bag"},
+	}
+	s = flashed(t, newTestAppFlashing(t, "national_number", underAny).From("/register").Post("/message-batch", deep))
+	const nested = "the framework's exclusions under a map key"
+	for _, field := range []string{"password", "password_confirmation", "current_password"} {
+		assertOldInput(t, s, nested, "payments."+digits+"."+field, nil)
+	}
+	assertOldInput(t, s, nested, "payments."+digits+".account_password", "not-a-number")
+	assertOldInput(t, s, nested, "payments."+digits+"._form", "deep-bag")
+	assertFlashedErrors(t, s, nested, "", leaf, named)
+	assertNoFlashedErrors(t, s, nested, "deep-bag")
+
+	// A bag the handler names with ValidateIn is used whatever _form says, so
+	// the name a visitor submits reaches no bag.
+	form.Set("_form", "submitted-bag")
+	s = flashed(t, post("/register-in", "national_number"))
+	const chosen = "a bag the handler names"
+	assertFlashedErrors(t, s, chosen, "fixed-bag", "national_number", "The national number field is required.")
+	assertNoFlashedErrors(t, s, chosen, "submitted-bag")
+	assertOldInput(t, s, chosen, "_form", nil)
 }
 
 // ContactFilter is the optional field of the validation guide.

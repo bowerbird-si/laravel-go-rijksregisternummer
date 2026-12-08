@@ -323,6 +323,9 @@ func TestQueryIntoWithAMap(t *testing.T) {
 	}
 	assertBodyIs(t, client.Get("/api/optional-map-filter?payments[guest][national_number]=bad"), 200, "an optional map, a rejected value", "0")
 	assertBodyIs(t, client.Get("/api/optional-map-filter?payments[guest][national_number]="+digits), 200, "an optional map, a number", "1")
+	// A rejected value under one key takes the whole map with it, a number
+	// under another key included.
+	assertBodyIs(t, client.Get("/api/optional-map-filter?payments[guest][national_number]=bad&payments[invoice][national_number]="+digits), 200, "an optional map, a rejected value beside a number", "0")
 }
 
 // TestQueryIntoWithAPresentSometimes: a Sometimes field that starts at

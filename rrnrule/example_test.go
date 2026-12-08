@@ -20,6 +20,16 @@ import (
 	"github.com/bowerbird-si/laravel-go-rijksregisternummer/rrnrule"
 )
 
+// shown returns got when it is the line the example shows, and a fixed line
+// otherwise. Go prints what an example got when it differs from its output,
+// and a message can hold what was submitted.
+func shown(got, want string) string {
+	if got != want {
+		return "(not the line the example shows)"
+	}
+	return got
+}
+
 func ExampleDigits() {
 	form := RegistrationForm{Name: "Jane", NationalNumber: "93.09.17-003.77"}
 	errs, _ := validation.Validate(context.Background(), &form)
@@ -27,7 +37,11 @@ func ExampleDigits() {
 
 	form = RegistrationForm{Name: "Jane", NationalNumber: "93091700378"}
 	errs, _ = validation.Validate(context.Background(), &form)
-	fmt.Println(errs.Messages("national_number")[0])
+	line := "no message for the field"
+	if messages := errs.Messages("national_number"); len(messages) == 1 {
+		line = messages[0]
+	}
+	fmt.Println(shown(line, "This field must be an 11-digit national register number."))
 	// Output:
 	// valid: false
 	// This field must be an 11-digit national register number.
@@ -61,27 +75,33 @@ func ExampleRoute() {
 	}
 	defer app.Close()
 
-	// The 422 response is read by field: the order of the two keys is not fixed.
+	// The 422 response is read by field: the order of its keys is not fixed.
 	type failure struct {
 		Message string              `json:"message"`
 		Errors  map[string][]string `json:"errors"`
 	}
-	for _, body := range []string{`{"national_number":"93091700377"}`, `{"national_number":"93091700378"}`} {
-		request := httptest.NewRequest(http.MethodPost, "/api/registrations", strings.NewReader(body))
+	for _, c := range []struct{ body, want string }{
+		{`{"national_number":"93091700377"}`, "200 2093"},
+		{`{"national_number":"93091700378"}`, "422 This field must be an 11-digit national register number. [This field must be an 11-digit national register number.]"},
+	} {
+		request := httptest.NewRequest(http.MethodPost, "/api/registrations", strings.NewReader(c.body))
 		request.Header.Set("Content-Type", "application/json")
 		request.Header.Set("Accept", "application/json")
 		request.Header.Set("Sec-Fetch-Site", "same-origin")
 		response := httptest.NewRecorder()
 		app.ServeHTTP(response, request)
+		// The line reaches the output only when it is the one the example shows.
+		line := fmt.Sprint(response.Code, " ")
 		if response.Code == http.StatusOK {
-			fmt.Println(response.Code, response.Body.String())
-			continue
+			line += response.Body.String()
+		} else {
+			var rejected failure
+			if err := json.Unmarshal(response.Body.Bytes(), &rejected); err != nil {
+				panic("the response is not JSON")
+			}
+			line += fmt.Sprint(rejected.Message, " ", rejected.Errors["national_number"])
 		}
-		var rejected failure
-		if err := json.Unmarshal(response.Body.Bytes(), &rejected); err != nil {
-			panic(err)
-		}
-		fmt.Println(response.Code, rejected.Message, rejected.Errors["national_number"])
+		fmt.Println(shown(line, c.want))
 	}
 	// Output:
 	// 200 2093
