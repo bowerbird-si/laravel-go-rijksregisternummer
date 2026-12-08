@@ -68,7 +68,7 @@ func ExampleNumber_String() {
 	if err != nil {
 		log.Fatal("Parse failed")
 	}
-	// A number is personal data: fmt shows its shape, never its digits.
+	// A number is personal data: with these verbs, fmt shows its shape, never its digits.
 	fmt.Println(n)
 	fmt.Printf("%v %s %#v\n", n, n, n)
 	// Ask for the number when the application means to use or send it.

@@ -2,7 +2,6 @@ package rrnrule_test
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -77,41 +76,28 @@ func ExampleRoute() {
 	}
 	defer app.Close()
 
-	// A 422 response is read by field: the order of its keys is not fixed.
-	type failure struct {
-		Message string              `json:"message"`
-		Errors  map[string][]string `json:"errors"`
-	}
-	for _, c := range []struct{ body, want string }{
-		{`{"national_number":"93091700377"}`, "200 2093"},
-		{`{"national_number":"93091700378"}`, "422 1 This field must be an 11-digit national register number. | This field must be an 11-digit national register number."},
-	} {
-		request := httptest.NewRequest(http.MethodPost, "/api/registrations", strings.NewReader(c.body))
+	// A line reaches the output only when the response is the one the example
+	// shows: a 200 with the year, or a 422 whose JSON is the message and the
+	// field's one message, with no other decoded member and none named twice.
+	const message = "This field must be an 11-digit national register number."
+	for _, body := range []string{`{"national_number":"93091700377"}`, `{"national_number":"93091700378"}`} {
+		request := httptest.NewRequest(http.MethodPost, "/api/registrations", strings.NewReader(body))
 		request.Header.Set("Content-Type", "application/json")
 		request.Header.Set("Accept", "application/json")
 		request.Header.Set("Sec-Fetch-Site", "same-origin")
 		response := httptest.NewRecorder()
 		app.ServeHTTP(response, request)
-		// The line reaches the output only when it is the one the example
-		// shows. The count of the field's messages is part of the line: two
-		// messages can read as one.
-		line := fmt.Sprint(response.Code, " ")
-		if response.Code == http.StatusOK {
-			line += response.Body.String()
-		} else {
-			var rejected failure
-			if err := json.Unmarshal(response.Body.Bytes(), &rejected); err != nil {
-				panic("the response is not JSON")
-			}
-			field := rejected.Errors["national_number"]
-			line += fmt.Sprint(len(field), " ", rejected.Message)
-			for _, message := range field {
-				line += " | " + message
-			}
+		line := "(not the line the example shows)"
+		if response.Code == http.StatusOK && response.Body.String() == "2093" {
+			line = "200 2093"
 		}
-		fmt.Println(shown(line, c.want))
+		if response.Code == http.StatusUnprocessableEntity &&
+			isRejection(response.Body.Bytes(), rejection{Message: message, Errors: map[string][]string{"national_number": {message}}}) {
+			line = "422 " + message
+		}
+		fmt.Println(line)
 	}
 	// Output:
 	// 200 2093
-	// 422 1 This field must be an 11-digit national register number. | This field must be an 11-digit national register number.
+	// 422 This field must be an 11-digit national register number.
 }

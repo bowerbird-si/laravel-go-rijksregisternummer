@@ -1,6 +1,8 @@
 package rrnrule_test
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -189,7 +191,8 @@ type itemForm struct {
 	Item anyForm `json:"item"`
 }
 
-// nameForm is a form with one field and no rule: whatever is submitted passes.
+// nameForm is a form with one field and no rule: the name this test submits
+// to it binds, and nothing is validated.
 type nameForm struct {
 	Name string `json:"name"`
 }
@@ -307,6 +310,19 @@ func newTestAppFlashing(t *testing.T, dontFlash ...string) *laraveltest.Client {
 					}
 					return web.Text(form.NationalNumber)
 				})
+				// A handler that keeps a failure, validates again, and returns the
+				// failure then (TestAFailedBrowserFormFlashesTheErrors).
+				route.Post("/register-saved", func(r *web.Request) *web.Response {
+					form, err := r.Validate[RegistrationForm]()
+					if err != nil {
+						saved := err
+						if _, later := r.ValidateIn[nameForm]("after"); later != nil {
+							return web.Fail(later)
+						}
+						return web.Fail(saved)
+					}
+					return web.Text(form.NationalNumber)
+				})
 				route.Post("/batch", func(r *web.Request) *web.Response { return ok[batchForm](r) })
 				route.Post("/message-batch", func(r *web.Request) *web.Response { return ok[messageBatchForm](r) })
 			},
@@ -388,22 +404,103 @@ func (r rejection) body() map[string]any {
 
 // assertRejected fails the test unless res has the status, and its JSON is
 // the rejection of one field: message at the top and as the one message under
-// path, and nothing else in the body. The failure names the case only: a
+// path, and no other decoded member. The failure names the case only: a
 // response can hold what was submitted.
 func assertRejected(t *testing.T, res *webtest.Response, status int, name, path, message string) {
 	t.Helper()
 	assertRejection(t, res, status, name, rejection{Message: message, Errors: map[string][]string{path: {message}}})
 }
 
-// assertRejection fails the test unless res has the status, and its JSON is
-// want, member for member with the names as written and in any order, and
-// nothing else: a member the framework adds can hold what was submitted. The
-// failure names the case only.
+// assertRejection fails the test unless res has the status, and its body is
+// want as JSON decodes it: the same members, with their names as written and
+// in any order, no member named twice, and no other decoded member. A member
+// the framework adds can hold what was submitted, and so can a second member
+// that hides the first. The failure names the case only.
 func assertRejection(t *testing.T, res *webtest.Response, status int, name string, want rejection) {
 	t.Helper()
-	var got map[string]any
-	if res.Status != status || json.Unmarshal([]byte(res.Body), &got) != nil || !reflect.DeepEqual(got, want.body()) {
+	if res.Status != status || !isRejection([]byte(res.Body), want) {
 		t.Errorf("%s: the response is not the status and the whole body the guide describes", name)
+	}
+}
+
+// isRejection reports whether body is want as JSON decodes it: the same
+// members, with their names as written and in any order, no member named
+// twice, and no other decoded member.
+func isRejection(body []byte, want rejection) bool {
+	var got map[string]any
+	return !duplicates(json.NewDecoder(bytes.NewReader(body))) &&
+		json.Unmarshal(body, &got) == nil && reflect.DeepEqual(got, want.body())
+}
+
+// duplicates reads one JSON value from dec and reports whether it cannot be
+// read, or an object in it names a member twice, at any depth: Go's decoder
+// keeps the last of two members with one name.
+func duplicates(dec *json.Decoder) bool {
+	token, err := dec.Token()
+	if err != nil {
+		return true
+	}
+	delim, ok := token.(json.Delim)
+	if !ok {
+		return false
+	}
+	switch delim {
+	case '{':
+		seen := map[string]bool{}
+		for dec.More() {
+			token, err := dec.Token()
+			if err != nil {
+				return true
+			}
+			name := token.(string)
+			if seen[name] {
+				return true
+			}
+			seen[name] = true
+			if duplicates(dec) {
+				return true
+			}
+		}
+		_, err = dec.Token()
+		return err != nil
+	case '[':
+		for dec.More() {
+			if duplicates(dec) {
+				return true
+			}
+		}
+		_, err = dec.Token()
+		return err != nil
+	}
+	return false
+}
+
+// TestIsRejectionReadsTheWholeBody: the comparison of a rejection sees every
+// decoded member, with its name as written and in any order, and refuses a
+// member named twice, at the top and under errors: Go's decoder would keep
+// the last and hide the first.
+func TestIsRejectionReadsTheWholeBody(t *testing.T) {
+	want := rejection{Message: anyMessage, Errors: map[string][]string{"national_number": {anyMessage}}}
+	const field = `,"errors":{"national_number":["` + anyMessage + `"]}}`
+	for _, c := range []struct {
+		name string
+		body string
+		want bool
+	}{
+		{"the body as the framework writes it", `{"message":"` + anyMessage + `"` + field, true},
+		{"the members in another order, with whitespace", " { \"errors\" : { \"national_number\" : [ \"" + anyMessage + "\" ] } , \"message\" : \"" + anyMessage + "\" } ", true},
+		{"a member named twice at the top", `{"message":"another","errors":{"national_number":["` + anyMessage + `"]},"message":"` + anyMessage + `"}`, false},
+		{"a member named twice under errors", `{"message":"` + anyMessage + `","errors":{"national_number":["another"],"national_number":["` + anyMessage + `"]}}`, false},
+		{"another member at the top", `{"audit":"another","message":"` + anyMessage + `"` + field, false},
+		{"another field under errors", `{"message":"` + anyMessage + `","errors":{"audit":["another"],"national_number":["` + anyMessage + `"]}}`, false},
+		{"a name in another case", `{"Message":"` + anyMessage + `"` + field, false},
+		{"a second message for the field", `{"message":"` + anyMessage + `","errors":{"national_number":["` + anyMessage + `","another"]}}`, false},
+		{"text after the body", `{"message":"` + anyMessage + `"` + field + ` {}`, false},
+		{"not JSON", `<html>another</html>`, false},
+	} {
+		if got := isRejection([]byte(c.body), want); got != c.want {
+			t.Errorf("%s: the comparison of the body answered wrongly", c.name)
+		}
 	}
 }
 
@@ -470,43 +567,36 @@ func assertOldInput(t *testing.T, s *session.Session, name, path string, want an
 	}
 }
 
-// assertFlashedErrors fails the test unless the errors flashed in bag name
-// one field, path, with one message. The failure names the case only.
+// assertFlashedErrors fails the test unless one error bag, and no other, is
+// flashed in the session: bag, or the default bag for "", with one field,
+// path, that has one message. The failure names the case only.
 func assertFlashedErrors(t *testing.T, s *session.Session, name, bag, path, message string) {
 	t.Helper()
-	errs := s.Errors(bag)
-	if got := errs.Messages(path); len(errs) != 1 || len(got) != 1 || got[0] != message {
-		t.Errorf("%s: the errors in the session are not one message under the field's path, as the guide says", name)
-	}
-}
-
-// assertNoFlashedErrors fails the test unless bag holds no errors. The
-// failure names the case only.
-func assertNoFlashedErrors(t *testing.T, s *session.Session, name, bag string) {
-	t.Helper()
-	if len(s.Errors(bag)) != 0 {
-		t.Errorf("%s: errors are flashed in a bag the guide says holds none", name)
+	bags := s.ErrorBags()
+	errs, flashedIn := bags[cmp.Or(bag, session.DefaultBag)]
+	if len(bags) != 1 || !flashedIn || !oneFieldError(errs, path, message) {
+		t.Errorf("%s: the errors in the session are not one message under the field's path in the one bag, as the guide says", name)
 	}
 }
 
 // isFailure reports whether err is what a rule of this package returns for a
-// value it refuses: a failure named "rrn" with message, and nothing else. An
-// empty message asks for no error at all.
+// value it refuses: a failure named "rrn" with message, no value for another
+// placeholder, and no other error. An empty message asks for no error at all.
 func isFailure(err error, message string) bool {
 	if message == "" {
 		return err == nil
 	}
 	failure, ok := err.(*validation.Failure)
-	return ok && failure.Rule == "rrn" && failure.Message == message
+	return ok && failure != nil && failure.Rule == "rrn" && failure.Message == message && len(failure.Replace) == 0
 }
 
-// oneMessage reports whether messages is want, once, or nothing at all when
-// want is empty.
-func oneMessage(messages []string, want string) bool {
+// oneFieldError reports whether errs is one field error, for path, with want
+// as its one message, or nothing at all when want is empty.
+func oneFieldError(errs validation.Errors, path, want string) bool {
 	if want == "" {
-		return len(messages) == 0
+		return len(errs) == 0
 	}
-	return len(messages) == 1 && messages[0] == want
+	return len(errs) == 1 && errs[0].Field == path && len(errs[0].Messages) == 1 && errs[0].Messages[0] == want
 }
 
 // parsed is text as a number for a test. A failure is a fixed sentence: an
@@ -673,8 +763,9 @@ func TestTypesThatReadTextFail(t *testing.T) {
 	}
 
 	// Called directly, the rules answer the same, in every mode: a failure
-	// named "rrn" with the rule's default message, and nothing else. A failure
-	// of the test names the rule and the case only.
+	// named "rrn" with the rule's default message, no value for another
+	// placeholder, and no other error. A failure of the test names the rule
+	// and the case only.
 	ctx := context.Background()
 	rules := map[string]rrnrule.Rule{"any": rrnrule.Any(), "digits": rrnrule.Digits(), "zero": {}}
 	for name, check := range rules {
@@ -759,21 +850,21 @@ func TestTypedFieldInARequest(t *testing.T) {
 // typed value.
 func TestTypedFieldWithoutARequest(t *testing.T) {
 	ctx := context.Background()
-	// A failure names the form's type and the case: a message is compared,
-	// never printed.
+	// A failure names the form's type and the case: the result is compared
+	// whole, and never printed.
 	validate := func(i int, form any, want string) {
 		t.Helper()
 		errs, err := validation.Validator{}.Validate(ctx, validation.Input{Target: form})
 		if err != nil {
 			t.Fatal("Validate itself failed, before it judged the field")
 		}
-		if !oneMessage(errs.Messages("national_number"), want) {
-			t.Errorf("%T, case %d: the messages of the field are not the one the guide describes, or none", form, i)
+		if !oneFieldError(errs, "national_number", want) {
+			t.Errorf("%T, case %d: the result is not one message for the field alone, or none", form, i)
 		}
 	}
-	// Any refuses a typed field that holds a number, with its default
-	// message, and skips the zero value, which rule.Required alone passes.
-	// Digits cannot know the form of a typed value.
+	// Without request input, Any accepts a typed field that holds a number and
+	// rejects the zero value with its default message, which rule.Required
+	// alone passes. Digits cannot know the form of a typed value.
 	validate(1, &typedAnyForm{NationalNumber: parsed(t, human)}, "")
 	validate(2, &typedAnyForm{NationalNumber: parsed(t, digits)}, "")
 	validate(3, &typedAnyForm{}, anyMessage)
@@ -786,18 +877,18 @@ func TestTypedFieldWithoutARequest(t *testing.T) {
 	var nilPointer typedPtrAnyForm
 	if errs, err := validation.Validate(ctx, &nilPointer,
 		rule.Field(&nilPointer.NationalNumber, rule.Required, rrnrule.Any())); err != nil ||
-		!oneMessage(errs.Messages("national_number"), "The national number field is required.") {
-		t.Fatal("Required and Any on a nil pointer: the messages of the field are not Required's message, once")
+		!oneFieldError(errs, "national_number", "The national number field is required.") {
+		t.Fatal("Required and Any on a nil pointer: the result is not Required's message, once, for the field alone")
 	}
 	var zero typedAnyForm
 	if errs, err := validation.Validate(ctx, &zero, rule.Field(&zero.NationalNumber, rule.Required)); err != nil ||
-		!oneMessage(errs.Messages("national_number"), "") {
+		!oneFieldError(errs, "national_number", "") {
 		t.Fatal("Required alone on the zero value: the field has a message")
 	}
 	if errs, err := validation.Validate(ctx, &zero,
 		rule.Field(&zero.NationalNumber, rule.Required, rrnrule.Any())); err != nil ||
-		!oneMessage(errs.Messages("national_number"), anyMessage) {
-		t.Fatal("Required and Any on the zero value: the messages of the field are not Any's default message, once")
+		!oneFieldError(errs, "national_number", anyMessage) {
+		t.Fatal("Required and Any on the zero value: the result is not Any's default message, once, for the field alone")
 	}
 }
 
@@ -840,7 +931,7 @@ func TestMessages(t *testing.T) {
 	if err != nil {
 		t.Fatal("Validate itself failed, before it judged the field")
 	}
-	if got := errs.Messages("national_number"); len(got) != 1 || got[0] != "Enter a valid national register number." {
+	if !oneFieldError(errs, "national_number", "Enter a valid national register number.") {
 		t.Fatal("Message with a label did not give the first message of the guide")
 	}
 	errs, err = validation.Validate(ctx, &form,
@@ -849,7 +940,7 @@ func TestMessages(t *testing.T) {
 	if err != nil {
 		t.Fatal("Validate itself failed, before it judged the field")
 	}
-	if got := errs.Messages("national_number"); len(got) != 1 || got[0] != "Check the national number." {
+	if !oneFieldError(errs, "national_number", "Check the national number.") {
 		t.Fatal("rule.Message without a label did not give the second message of the guide")
 	}
 	// A rejected value gives one error, for each rule, with the default
@@ -870,8 +961,8 @@ func TestMessages(t *testing.T) {
 			if err != nil {
 				t.Fatal("Validate itself failed, before it judged the field")
 			}
-			if got := errs.Messages("national_number"); len(got) != 1 || got[0] != c.message {
-				t.Errorf("a rejected value gave %d messages for the field, and the first is not the rule's default message", len(got))
+			if !oneFieldError(errs, "national_number", c.message) {
+				t.Error("a rejected value did not give the rule's default message, once, for the field alone")
 			}
 		}
 	}
@@ -897,7 +988,7 @@ func TestALabelIsInMessagesOnly(t *testing.T) {
 			if err != nil {
 				t.Fatal("Validate itself failed, before it judged the field")
 			}
-			if got := errs.Messages("national_number"); len(got) != 1 || got[0] != c.want {
+			if !oneFieldError(errs, "national_number", c.want) {
 				t.Errorf("an empty Message gave a message that is not the default %q", c.want)
 			}
 		}
@@ -913,7 +1004,7 @@ func TestALabelIsInMessagesOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal("Validate itself failed, before it judged the field")
 	}
-	if got := errs.Messages("LastName"); len(got) != 1 || got[0] != "Check the last name." {
+	if !oneFieldError(errs, "LastName", "Check the last name.") {
 		t.Error("a field in camel case, without a label, did not get its path in lowercase words")
 	}
 
@@ -1025,7 +1116,7 @@ func TestTheFrameworksPlaceholders(t *testing.T) {
 	if err != nil {
 		t.Fatal("Validate itself failed, before it judged the field")
 	}
-	if got := errs.Messages("national_number"); len(got) != 1 || got[0] != "Check the literal :attribute." {
+	if !oneFieldError(errs, "national_number", "Check the literal :attribute.") {
 		t.Error("a label with a placeholder written in it did not go in as it is")
 	}
 
@@ -1137,7 +1228,6 @@ func TestAFailedBrowserFormFlashesTheErrors(t *testing.T) {
 	assertOldInput(t, s, nested, "payments."+digits+".account_password", "not-a-number")
 	assertOldInput(t, s, nested, "payments."+digits+"._form", "deep-bag")
 	assertFlashedErrors(t, s, nested, "", leaf, named)
-	assertNoFlashedErrors(t, s, nested, "deep-bag")
 
 	// A bag the validation that fails names with ValidateIn is used whatever
 	// _form says, so the name a visitor submits reaches no bag.
@@ -1145,19 +1235,16 @@ func TestAFailedBrowserFormFlashesTheErrors(t *testing.T) {
 	s = flashed(t, post("/register-in", "national_number"))
 	const chosen = "a bag the failing validation names"
 	assertFlashedErrors(t, s, chosen, "fixed-bag", "national_number", "The national number field is required.")
-	assertNoFlashedErrors(t, s, chosen, "submitted-bag")
 	assertOldInput(t, s, chosen, "_form", nil)
 
 	// Each validation on a request sets the bag anew. A validation that names
 	// none, after one that named one, hands the errors to _form's choice.
 	s = flashed(t, post("/register-then", "national_number"))
 	const anew = "a bag named on an earlier validation only"
-	assertNoFlashedErrors(t, s, anew, "fixed-bag")
 	assertFlashedErrors(t, s, anew, "submitted-bag", "national_number", "The national number field is required.")
-	assertNoFlashedErrors(t, s, anew, "")
 
 	// _form names a bag only when it is a string at the top: empty, or a
-	// list, it leaves the errors in the bag without a name.
+	// list, it leaves the errors in the default bag, which is named default.
 	for _, c := range []struct{ name, key, value string }{
 		{"an empty _form", "_form", ""},
 		{"a _form that is not a string", "_form[0]", "list-bag"},
@@ -1165,9 +1252,18 @@ func TestAFailedBrowserFormFlashesTheErrors(t *testing.T) {
 		plain := url.Values{"name": {"Jane"}, "national_number": {"nope"}}
 		plain.Set(c.key, c.value)
 		s = flashed(t, newTestAppFlashing(t, "national_number").From("/register").Post("/register", plain))
-		assertFlashedErrors(t, s, c.name, "", "national_number", digitsMessage)
-		assertNoFlashedErrors(t, s, c.name, "list-bag")
+		assertFlashedErrors(t, s, c.name, session.DefaultBag, "national_number", digitsMessage)
 	}
+
+	// A failure that named no bag and found no _form takes the bag that is
+	// current when the response is written: the default bag when the handler
+	// returns it at once, as the guide's handler does, and the bag of a later
+	// validation when the handler keeps it that long.
+	bare := url.Values{"name": {"Jane"}}
+	s = flashed(t, newTestAppFlashing(t, "national_number").From("/register").Post("/register", bare))
+	assertFlashedErrors(t, s, "a failure returned at once", session.DefaultBag, "national_number", "The national number field is required.")
+	s = flashed(t, newTestAppFlashing(t, "national_number").From("/register").Post("/register-saved", bare))
+	assertFlashedErrors(t, s, "a failure returned after another validation", "after", "national_number", "The national number field is required.")
 
 	// The same exclusions inside a list: the three names are left out of
 	// every map of it, and nothing else is.
@@ -1189,8 +1285,7 @@ func TestAFailedBrowserFormFlashesTheErrors(t *testing.T) {
 	assertOldInput(t, s, inAList, "items.0.account_password", "not-a-number")
 	assertOldInput(t, s, inAList, "items.0._form", "list-bag")
 	assertOldInput(t, s, inAList, "items.1.label", "ok")
-	assertNoFlashedErrors(t, s, inAList, "list-bag")
-	assertFlashedErrors(t, s, inAList, "", leaf, named)
+	assertFlashedErrors(t, s, inAList, session.DefaultBag, leaf, named)
 }
 
 // ContactFilter is the optional field of the validation guide.
