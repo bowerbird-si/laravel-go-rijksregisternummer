@@ -2,7 +2,6 @@ package rrnrule_test
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 
 	"go.laravel.com/validation"
@@ -99,50 +98,50 @@ func TestQueryInto(t *testing.T) {
 
 	// A typed field: the starting values come back, whatever the query holds.
 	// The submitted page and the submitted number are both lost.
-	for _, query := range []string{
+	for i, query := range []string{
 		"", "?page=2", "?national_number=not-a-number&page=3", "?national_number=" + digits + "&page=4",
 		"?national_number=&page=5",
 	} {
 		if status, body := get("/typed-filter", query); status != 200 || body != digits+" 1" {
-			t.Errorf("typed filter %q: got %d %q, want 200 with the starting values", query, status, body)
+			t.Errorf("typed filter, query %d: got %d, want 200 with the starting values", i, status)
 		}
 	}
 
 	// A field that holds text: a rejected number falls back to no number, and
-	// the other parameters stay.
-	for query, want := range map[string]string{
-		"":                                      "<nil> 1",
-		"?page=2":                               "<nil> 2",
-		"?national_number=not-a-number&page=3":  "<nil> 3",
-		"?national_number=" + human + "&page=4": human + " 4",
-		"?national_number=&page=5":              "<nil> 5",
-		"?national_number=" + digits:            digits + " 1",
+	// the other parameters stay. A failure prints no query and no body: a
+	// query holds what was submitted.
+	for _, c := range []struct{ name, query, want string }{
+		{"no query", "", "<nil> 1"},
+		{"a page", "?page=2", "<nil> 2"},
+		{"a number that is not one", "?national_number=not-a-number&page=3", "<nil> 3"},
+		{"the human form", "?national_number=" + human + "&page=4", human + " 4"},
+		{"an empty number", "?national_number=&page=5", "<nil> 5"},
+		{"the digits", "?national_number=" + digits, digits + " 1"},
 	} {
-		if status, body := get("/string-filter", query); status != 200 || body != want {
-			t.Errorf("string filter %q: got %d %q, want 200 %q", query, status, body, want)
+		if status, body := get("/string-filter", c.query); status != 200 || body != c.want {
+			t.Errorf("string filter, %s: got %d, want 200 with the body the guide describes", c.name, status)
 		}
 	}
 
-	// A default that is not blank is checked by the rule.
-	for _, query := range []string{"", "?page=2"} {
-		if status, body := get("/default-string-filter", query); status != 400 || !strings.Contains(body, anyMessage) {
-			t.Errorf("a default that is not a number, query %q: got %d %q, want 400 with Any's message", query, status, body)
-		}
+	// A default that is not blank is checked by the rule. The 400 carries the
+	// rule's default message at the top and under the field.
+	for _, c := range []struct{ name, query string }{{"no query", ""}, {"a page", "?page=2"}} {
+		assertRejected(t, client.Get("/api/default-string-filter"+c.query), 400, "a default that is not a number, "+c.name, "national_number", anyMessage)
 	}
 	if status, body := get("/default-string-filter", "?national_number="+digits+"&page=4"); status != 200 || body != digits+" 4" {
-		t.Errorf("a submitted number replaces a bad default: got %d %q, want 200 %q", status, body, digits+" 4")
+		t.Error("a submitted number did not replace a bad default")
 	}
 
 	// A Sometimes field the query omits skips every rule, typed or not: the
 	// other parameters stay. A submitted typed number is rejected and falls
 	// back to the default.
-	for query, want := range map[string]string{
-		"":                                       "present=false " + digits + " 1",
-		"?page=2":                                "present=false " + digits + " 2",
-		"?national_number=" + digits + "&page=4": "present=false " + digits + " 4",
+	for _, c := range []struct{ name, query, want string }{
+		{"no query", "", "present=false " + digits + " 1"},
+		{"a page", "?page=2", "present=false " + digits + " 2"},
+		{"a submitted number", "?national_number=" + digits + "&page=4", "present=false " + digits + " 4"},
 	} {
-		if status, body := get("/sometimes-typed-filter", query); status != 200 || body != want {
-			t.Errorf("Sometimes filter %q: got %d %q, want 200 %q", query, status, body, want)
+		if status, body := get("/sometimes-typed-filter", c.query); status != 200 || body != c.want {
+			t.Errorf("Sometimes filter, %s: got %d, want 200 with the body the guide describes", c.name, status)
 		}
 	}
 }
@@ -241,11 +240,10 @@ func presentStringFilterResponse(r *web.Request) *web.Response {
 // is required, so the request fails with Any's message instead.
 func TestQueryIntoWithARequiredParameter(t *testing.T) {
 	client := newTestApp(t)
-	for _, query := range []string{"?page=2", "?national_number=" + digits + "&page=4"} {
-		res := client.Get("/api/required-typed-filter" + query)
-		if res.Status != 400 || !strings.Contains(res.Body, anyMessage) {
-			t.Errorf("typed filter with a required page, query %q: got %d %q, want 400 with Any's message", query, res.Status, res.Body)
-		}
+	// The 400 carries the rule's default message at the top and under the
+	// field. A failure prints no query.
+	for _, c := range []struct{ name, query string }{{"a page only", "?page=2"}, {"a number and a page", "?national_number=" + digits + "&page=4"}} {
+		assertRejected(t, client.Get("/api/required-typed-filter"+c.query), 400, "a required page, "+c.name, "national_number", anyMessage)
 	}
 }
 
@@ -258,17 +256,17 @@ func TestQueryIntoInANestedStruct(t *testing.T) {
 	// A typed number: the struct's valid page is lost with it.
 	res := client.Get("/api/nested-typed-filter?filter[national_number]=" + digits + "&filter[page]=3&page=7")
 	if res.Status != 200 || res.Body != "<zero> 0 | 7" {
-		t.Errorf("nested typed filter: got %d %q, want 200 %q", res.Status, res.Body, "<zero> 0 | 7")
+		t.Errorf("nested typed filter: got %d, want 200 with the body the guide describes", res.Status)
 	}
 
 	// A number that holds text: a rejected number still drops the struct's
 	// other parameters.
-	for query, want := range map[string]string{
-		"?filter[national_number]=not-a-number&filter[page]=3&page=7":  "<nil> 0 | 7",
-		"?filter[national_number]=" + human + "&filter[page]=3&page=7": human + " 3 | 7",
+	for _, c := range []struct{ name, query, want string }{
+		{"a number that is not one", "?filter[national_number]=not-a-number&filter[page]=3&page=7", "<nil> 0 | 7"},
+		{"the human form", "?filter[national_number]=" + human + "&filter[page]=3&page=7", human + " 3 | 7"},
 	} {
-		if res := client.Get("/api/nested-string-filter" + query); res.Status != 200 || res.Body != want {
-			t.Errorf("nested string filter, query %q: got %d %q, want 200 %q", query, res.Status, res.Body, want)
+		if res := client.Get("/api/nested-string-filter" + c.query); res.Status != 200 || res.Body != c.want {
+			t.Errorf("nested string filter, %s: got %d, want 200 with the body the guide describes", c.name, res.Status)
 		}
 	}
 }
@@ -278,20 +276,19 @@ func TestQueryIntoInANestedStruct(t *testing.T) {
 // without Present skips every rule.
 func TestQueryIntoWithAPresentSometimes(t *testing.T) {
 	client := newTestApp(t)
-	for _, query := range []string{"", "?page=2"} {
-		res := client.Get("/api/present-string-filter" + query)
-		if res.Status != 400 || !strings.Contains(res.Body, anyMessage) {
-			t.Errorf("a present default that is not a number, query %q: got %d %q, want 400 with Any's message", query, res.Status, res.Body)
-		}
+	// The 400 carries the rule's default message at the top and under the
+	// field. A failure prints no query.
+	for _, c := range []struct{ name, query string }{{"no query", ""}, {"a page", "?page=2"}} {
+		assertRejected(t, client.Get("/api/present-string-filter"+c.query), 400, "a present default that is not a number, "+c.name, "national_number", anyMessage)
 	}
-	for _, tc := range []struct{ query, want string }{
-		{"", "present=true " + digits + " 1"},
+	for _, c := range []struct{ name, query, want string }{
+		{"no query", "", "present=true " + digits + " 1"},
 		// The rule runs on the present typed default, fails it, and Laravel
 		// drops the page.
-		{"?page=2", "present=true " + digits + " 1"},
+		{"a page", "?page=2", "present=true " + digits + " 1"},
 	} {
-		if res := client.Get("/api/present-typed-filter" + tc.query); res.Status != 200 || res.Body != tc.want {
-			t.Errorf("a present typed default, query %q: got %d %q, want 200 %q", tc.query, res.Status, res.Body, tc.want)
+		if res := client.Get("/api/present-typed-filter" + c.query); res.Status != 200 || res.Body != c.want {
+			t.Errorf("a present typed default, %s: got %d, want 200 with the body the guide describes", c.name, res.Status)
 		}
 	}
 }

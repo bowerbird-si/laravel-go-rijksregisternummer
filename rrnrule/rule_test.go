@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -12,9 +15,11 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/routing"
+	"go.laravel.com/session"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
+	"go.laravel.com/webtest"
 
 	"github.com/bowerbird-si/laravel-go-rijksregisternummer"
 	"github.com/bowerbird-si/laravel-go-rijksregisternummer/rrnrule"
@@ -315,6 +320,7 @@ func newTestAppFlashing(t *testing.T, dontFlash ...string) *laraveltest.Client {
 				route.Post("/placeholders-batch", func(r *web.Request) *web.Response { return ok[placeholdersBatchForm](r) })
 				route.Post("/placeholders-list", func(r *web.Request) *web.Response { return ok[placeholdersListForm](r) })
 				route.Post("/placeholders-groups", func(r *web.Request) *web.Response { return ok[placeholdersGroupsForm](r) })
+				route.Post("/labeled-placeholders-batch", func(r *web.Request) *web.Response { return ok[labeledPlaceholdersBatch](r) })
 				route.Post("/item", func(r *web.Request) *web.Response { return ok[itemForm](r) })
 				// Types the binder reads from text, with a rule chosen per mode.
 				for name, check := range modes {
@@ -327,6 +333,78 @@ func newTestAppFlashing(t *testing.T, dontFlash ...string) *laraveltest.Client {
 			},
 		},
 	})
+}
+
+// assertRejected fails the test unless res has the status, and its JSON holds
+// message at the top and under path, and under no other path. The failure
+// names the case only: a response can hold what was submitted.
+func assertRejected(t *testing.T, res *webtest.Response, status int, name, path, message string) {
+	t.Helper()
+	var got struct {
+		Message string              `json:"message"`
+		Errors  map[string][]string `json:"errors"`
+	}
+	if res.Status != status || json.Unmarshal([]byte(res.Body), &got) != nil || got.Message != message || len(got.Errors) != 1 ||
+		len(got.Errors[path]) != 1 || got.Errors[path][0] != message {
+		t.Errorf("%s: the response is not the status, the message and the one field the guide describes", name)
+	}
+}
+
+// flashed returns the session of the request the test sent, which holds what
+// that request flashed for the next request.
+func flashed(t *testing.T, res *webtest.Response) *session.Session {
+	t.Helper()
+	sent := res
+	if len(res.Redirects) > 0 {
+		sent = res.Redirects[0]
+	}
+	if sent.Request == nil || !sent.Request.HasSession() {
+		t.Fatal("the request the test sent had no session")
+	}
+	return sent.Request.Session()
+}
+
+// present stands, in assertOldInput, for any value.
+var present = &struct{}{}
+
+// assertOldInput fails the test unless the old input at path holds want: nil
+// for nothing, and present for anything. The failure names the case only:
+// old input is a submitted value under a submitted key.
+func assertOldInput(t *testing.T, s *session.Session, name, path string, want any) {
+	t.Helper()
+	got, ok := s.OldInput(path)
+	right := (want == nil && !ok) || (want == present && ok) || (want != nil && want != present && ok && got == want)
+	if !right {
+		t.Errorf("%s: the old input is not what the guide says", name)
+	}
+}
+
+// assertFlashedErrors fails the test unless the errors flashed in bag name
+// one field, path, with one message. The failure names the case only.
+func assertFlashedErrors(t *testing.T, s *session.Session, name, bag, path, message string) {
+	t.Helper()
+	errs := s.Errors(bag)
+	if got := errs.Messages(path); len(errs) != 1 || len(got) != 1 || got[0] != message {
+		t.Errorf("%s: the errors in the session are not one message under the field's path, as the guide says", name)
+	}
+}
+
+// labeledPlaceholdersForm has a fixed label, a message with the placeholders,
+// and a rule of the framework's that names another field.
+type labeledPlaceholdersForm struct {
+	NationalNumber string `json:"national_number"`
+	Other          string `json:"other"`
+}
+
+func (f *labeledPlaceholdersForm) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.NationalNumber, rule.Required, rrnrule.Any().Message("Item :index, :position, :ATTRIBUTE, :attribute."), rule.Same(&f.Other)).Label("fixed label"),
+	)
+}
+
+// labeledPlaceholdersBatch has a map of labeledPlaceholdersForm.
+type labeledPlaceholdersBatch struct {
+	Payments map[string]labeledPlaceholdersForm `json:"payments"`
 }
 
 func TestModesAndHTTPForms(t *testing.T) {
@@ -351,23 +429,23 @@ func TestModesAndHTTPForms(t *testing.T) {
 			post(path, `{"national_number":`+body+`}`, 422)
 		}
 	}
-	client.PostJSON("/api/any", map[string]any{"national_number": "93091700378"}).
-		AssertStatus(422).AssertInvalidMessage("national_number", anyMessage)
-	client.PostJSON("/api/digits", map[string]any{"national_number": "93.09.17-003.77"}).
-		AssertStatus(422).AssertInvalidMessage("national_number", digitsMessage)
+	assertRejected(t, client.PostJSON("/api/any", map[string]any{"national_number": "93091700378"}), 422, "a wrong check digit", "national_number", anyMessage)
+	assertRejected(t, client.PostJSON("/api/digits", map[string]any{"national_number": human}), 422, "the human form under Digits", "national_number", digitsMessage)
 
 	// A named string type without UnmarshalText is read as a string.
 	post("/named", `{"national_number":"93.09.17-003.77"}`, 200)
 	post("/named", `{"national_number":"nope"}`, 422)
 
-	// A browser form: the number is not flashed into the session, the other field is.
+	// A browser form: the number is not flashed into the session, the other
+	// field is, and the errors are.
 	client.From("/register").Post("/register", url.Values{"name": {"Jane"}, "national_number": {digits}}).
 		AssertOK().AssertSee(digits)
-	client.From("/register").Post("/register", url.Values{"name": {"Jane"}, "national_number": {"93091700378"}}).
-		AssertRedirect("/register").
-		AssertInvalidMessage("national_number", digitsMessage).
-		AssertSessionHasInput("name", "Jane").
-		AssertSessionMissingInput("national_number")
+	res := client.From("/register").Post("/register", url.Values{"name": {"Jane"}, "national_number": {"93091700378"}})
+	res.AssertRedirect("/register")
+	s := flashed(t, res)
+	assertFlashedErrors(t, s, "a failed browser form", "", "national_number", digitsMessage)
+	assertOldInput(t, s, "a failed browser form", "name", "Jane")
+	assertOldInput(t, s, "a failed browser form", "national_number", nil)
 	// Without rule.Required a missing number is not caught by the rule.
 	// (That is what rule.Required is for; the guide says so.)
 	client.From("/register").Post("/register", url.Values{"name": {"Jane"}, "national_number": {"   "}}).
@@ -562,37 +640,20 @@ func TestKeysWithDotsAndUnrelatedInput(t *testing.T) {
 }
 
 // TestANumberAsAMapKeyIsInNoMessage: the rules' default messages are fixed
-// text, so a submitted map key, which is part of its field's name, is in no
-// message: neither in the message of the 422 nor in a field's messages. The
-// framework still puts the key under errors, as the key of its entry: so a
-// form must not take a number as a key.
+// text, so a submitted map key, which is part of its field's path, is in no
+// default message: neither in the message of the 422 nor in a field's
+// messages. The framework still puts the key under errors, as the key of its
+// entry: so a form must not take a number as a key.
 func TestANumberAsAMapKeyIsInNoMessage(t *testing.T) {
 	client := newTestApp(t)
 	body := `{"payments":{"` + digits + `":{"national_number":"bad"}}}`
-	res := client.PostBody("/api/batch", "application/json", []byte(body))
-	var rejected struct {
-		Message string              `json:"message"`
-		Errors  map[string][]string `json:"errors"`
-	}
-	if res.Status != 422 || json.Unmarshal([]byte(res.Body), &rejected) != nil {
-		t.Fatalf("a bad number under a map key gave %d", res.Status)
-	}
-	if rejected.Message != anyMessage {
-		t.Error("the message of the 422 is not the rule's fixed text")
-	}
-	if len(rejected.Errors) != 1 {
-		t.Fatalf("the 422 has %d entries under errors, want one", len(rejected.Errors))
-	}
-	for field, messages := range rejected.Errors {
-		if !strings.Contains(field, digits) {
-			t.Error("the framework no longer puts a submitted map key under errors: the guide's warning is out of date")
-		}
-		if len(messages) != 1 || messages[0] != anyMessage {
-			t.Error("the message under a map key is not the rule's fixed text")
-		}
-	}
+	assertRejected(t, client.PostBody("/api/batch", "application/json", []byte(body)), 422,
+		"a number as a map key", "payments."+digits+".national_number", anyMessage)
 }
 
+// TestMessages: a message given with Message or rule.Message is the caller's,
+// with the field's label filled in; and a rejected value gives one error with
+// the rule's default message, for each rule, and nothing added to it.
 func TestMessages(t *testing.T) {
 	ctx := context.Background()
 	form := anyForm{NationalNumber: "invalid"}
@@ -603,7 +664,7 @@ func TestMessages(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := errs.Messages("national_number"); len(got) != 1 || got[0] != "Enter a valid national register number." {
-		t.Fatalf("Message: got %v", got)
+		t.Fatal("Message with a label did not give the first message of the guide")
 	}
 	errs, err = validation.Validate(ctx, &form,
 		rule.Field(&form.NationalNumber, rule.Message(rrnrule.Any().Message("ignored"), "Check the :attribute.")),
@@ -612,19 +673,29 @@ func TestMessages(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := errs.Messages("national_number"); len(got) != 1 || got[0] != "Check the national number." {
-		t.Fatalf("rule.Message: got %v", got)
+		t.Fatal("rule.Message without a label did not give the second message of the guide")
 	}
-	// A rejected value gives one error, with the default message and nothing
-	// added to it: in digits, in the human form and with spaces, and as
-	// letters. The failure does not print the message it got.
-	for _, value := range []string{"93091700378", "93.09.17-003.78", "93 09 17 003 78", "abcdefghijk"} {
-		f := anyForm{NationalNumber: value}
-		errs, err := validation.Validate(ctx, &f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := errs.Messages("national_number"); len(got) != 1 || got[0] != anyMessage {
-			t.Errorf("a rejected value gave %d messages for the field, and the first is not the rule's default message", len(got))
+	// A rejected value gives one error, for each rule, with the default
+	// message and nothing added to it: in digits, in the human form and with
+	// spaces, and as letters. A number in its human form is rejected by
+	// Digits alone, the same way. The failure prints neither the value nor
+	// the message it got.
+	for _, value := range []string{"93091700378", "93.09.17-003.78", "93 09 17 003 78", "abcdefghijk", human} {
+		for _, c := range []struct {
+			check   rrnrule.Rule
+			message string
+		}{{rrnrule.Any(), anyMessage}, {rrnrule.Digits(), digitsMessage}} {
+			if value == human && c.check == rrnrule.Any() {
+				continue
+			}
+			f := anyForm{NationalNumber: value}
+			errs, err := validation.Validate(ctx, &f, rule.Field(&f.NationalNumber, rule.Required, c.check))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := errs.Messages("national_number"); len(got) != 1 || got[0] != c.message {
+				t.Errorf("a rejected value gave %d messages for the field, and the first is not the rule's default message", len(got))
+			}
 		}
 	}
 }
@@ -666,23 +737,13 @@ func TestALabelIsInMessagesOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := errs.Messages("LastName"); len(got) != 1 || got[0] != "Check the last name." {
-		t.Errorf("a field in camel case got %v", got)
+		t.Error("a field in camel case, without a label, did not get its path in lowercase words")
 	}
 
-	type rejected struct {
-		Message string              `json:"message"`
-		Errors  map[string][]string `json:"errors"`
-	}
 	client := newTestApp(t)
 	// A label goes into the message. Under errors the field keeps its path.
-	res := client.PostBody("/api/labeled", "application/json", []byte(`{"national_number":"bad"}`))
-	var labeled rejected
-	if res.Status != 422 || json.Unmarshal([]byte(res.Body), &labeled) != nil || labeled.Message != "Check the national register number." {
-		t.Errorf("a labeled field gave %d with the message %q", res.Status, labeled.Message)
-	}
-	if messages := labeled.Errors["national_number"]; len(labeled.Errors) != 1 || len(messages) != 1 || messages[0] != "Check the national register number." {
-		t.Error("a labeled field is not named by its path under errors")
-	}
+	assertRejected(t, client.PostBody("/api/labeled", "application/json", []byte(`{"national_number":"bad"}`)), 422,
+		"a labeled field", "national_number", "Check the national register number.")
 
 	// A field inside a map is named by its key in that label: in lowercase
 	// words for a key that is a word, and as the path is for a key that is a
@@ -692,57 +753,65 @@ func TestALabelIsInMessagesOnly(t *testing.T) {
 		digits:  "Check the payments." + digits + ".national_number.",
 	} {
 		res := client.PostBody("/api/message-batch", "application/json", []byte(`{"payments":{"`+key+`":{"national_number":"bad"}}}`))
-		var batch rejected
-		if res.Status != 422 || json.Unmarshal([]byte(res.Body), &batch) != nil || batch.Message != message {
-			t.Errorf("a field under a map key got the message %q, want %q", batch.Message, message)
-		}
-		path := "payments." + key + ".national_number"
-		if messages := batch.Errors[path]; len(batch.Errors) != 1 || len(messages) != 1 || messages[0] != message {
-			t.Error("a field under a map key is not named by its path under errors")
-		}
+		assertRejected(t, res, 422, "a field under a map key", "payments."+key+".national_number", message)
 	}
 }
 
 // TestTheFrameworksPlaceholders: the framework fills a message's placeholders
-// in, in one pass. :attribute is the label, and :Attribute and :ATTRIBUTE the
-// same with a capital first letter and in capitals. :index and :position are
-// the index of the field in a list, counted from 0 and from 1; a map key that
-// is a whole number is taken for an index. A path with such a segment in it
-// stays as it is, every segment of it, and a digit inside a word is no number.
-// A label goes in as it is: a placeholder written in it stays. None of this
-// is the package's doing: the test holds what the validation guide says of it.
+// in, in one pass, in the message and in nothing it puts there. :attribute is
+// the label, and :Attribute and :ATTRIBUTE the same with a capital first
+// letter and in capitals. :index and :position come from the first of the
+// path's keys and indices that reads as an integer: :index is that key as it
+// was sent, and :position that number plus one. A path with a segment that is
+// digits only, up to what fits in 64 bits, stays as it is, every segment of
+// it; a digit inside a word is no such segment. A label goes in as it is, and
+// covers :attribute of its own field only: the position placeholders, and
+// another field's label in a rule of the framework's, still carry a submitted
+// key. None of this is the package's doing: the test holds what the
+// validation guide says of it.
 func TestTheFrameworksPlaceholders(t *testing.T) {
 	client := newTestApp(t)
+	tooLargeForAnInt := strconv.FormatUint(1<<63, 10)
+	tooLargeForBoth := strconv.FormatUint(math.MaxUint64, 10) + "6"
 	for _, c := range []struct {
-		name, route, body, path, message string
+		name, route, key, path, message string
 	}{
-		{
-			"a map keyed by a word", "/placeholders-batch", `{"payments":{"guest":{"national_number":"bad"}}}`,
-			"payments.guest.national_number",
-			"Item :index, :position, Payments.guest.national number, PAYMENTS.GUEST.NATIONAL NUMBER, payments.guest.national number.",
-		},
-		{
-			"a map keyed by a word with a digit in it", "/placeholders-batch", `{"payments":{"room2":{"national_number":"bad"}}}`,
-			"payments.room2.national_number",
-			"Item :index, :position, Payments.room2.national number, PAYMENTS.ROOM2.NATIONAL NUMBER, payments.room2.national number.",
-		},
-		{
-			"a map keyed by a number", "/placeholders-batch", `{"payments":{"` + digits + `":{"national_number":"bad"}}}`,
-			"payments." + digits + ".national_number",
-			"Item " + digits + ", 93091700378, Payments." + digits + ".national_number, PAYMENTS." + digits + ".NATIONAL_NUMBER, payments." + digits + ".national_number.",
-		},
-		{
-			"a list", "/placeholders-list", `{"items":[{"national_number":"bad"}]}`,
-			"items.0.national_number",
-			"Item 0, 1, Items.0.national_number, ITEMS.0.NATIONAL_NUMBER, items.0.national_number.",
-		},
-		{
-			"a list inside a map keyed by a word", "/placeholders-groups", `{"groups":{"guest":[{"national_number":"bad"}]}}`,
-			"groups.guest.0.national_number",
-			"Item 0, 1, Groups.guest.0.national_number, GROUPS.GUEST.0.NATIONAL_NUMBER, groups.guest.0.national_number.",
-		},
+		{"a map keyed by a word", "/placeholders-batch", "guest", "payments.guest.national_number",
+			"Item :index, :position, Payments.guest.national number, PAYMENTS.GUEST.NATIONAL NUMBER, payments.guest.national number."},
+		{"a map keyed by a word with a digit in it", "/placeholders-batch", "room2", "payments.room2.national_number",
+			"Item :index, :position, Payments.room2.national number, PAYMENTS.ROOM2.NATIONAL NUMBER, payments.room2.national number."},
+		{"a map keyed by a number", "/placeholders-batch", digits, "payments." + digits + ".national_number",
+			"Item " + digits + ", 93091700378, Payments." + digits + ".national_number, PAYMENTS." + digits + ".NATIONAL_NUMBER, payments." + digits + ".national_number."},
+		{"a map keyed by a number with a leading zero", "/placeholders-batch", "007", "payments.007.national_number",
+			"Item 007, 8, Payments.007.national_number, PAYMENTS.007.NATIONAL_NUMBER, payments.007.national_number."},
+		{"a map keyed by a number with a sign", "/placeholders-batch", "-2", "payments.-2.national_number",
+			"Item -2, -1, Payments.-2.national number, PAYMENTS.-2.NATIONAL NUMBER, payments.-2.national number."},
+		{"a map keyed by a number with a plus", "/placeholders-batch", "+2", "payments.+2.national_number",
+			"Item +2, 3, Payments.+2.national number, PAYMENTS.+2.NATIONAL NUMBER, payments.+2.national number."},
+		{"a map keyed by a number too large for an int", "/placeholders-batch", tooLargeForAnInt, "payments." + tooLargeForAnInt + ".national_number",
+			"Item :index, :position, Payments." + tooLargeForAnInt + ".national_number, PAYMENTS." + tooLargeForAnInt + ".NATIONAL_NUMBER, payments." + tooLargeForAnInt + ".national_number."},
+		{"a map keyed by a number too large for 64 bits", "/placeholders-batch", tooLargeForBoth, "payments." + tooLargeForBoth + ".national_number",
+			"Item :index, :position, Payments." + tooLargeForBoth + ".national number, PAYMENTS." + tooLargeForBoth + ".NATIONAL NUMBER, payments." + tooLargeForBoth + ".national number."},
+		{"a list", "/placeholders-list", "", "items.0.national_number",
+			"Item 0, 1, Items.0.national_number, ITEMS.0.NATIONAL_NUMBER, items.0.national_number."},
+		{"a list inside a map keyed by a word", "/placeholders-groups", "guest", "groups.guest.0.national_number",
+			"Item 0, 1, Groups.guest.0.national_number, GROUPS.GUEST.0.NATIONAL_NUMBER, groups.guest.0.national_number."},
+		{"a list inside a map keyed by a number", "/placeholders-groups", digits, "groups." + digits + ".0.national_number",
+			"Item " + digits + ", 93091700378, Groups." + digits + ".0.national_number, GROUPS." + digits + ".0.NATIONAL_NUMBER, groups." + digits + ".0.national_number."},
+		{"a list inside a map keyed by a number with a leading zero", "/placeholders-groups", "007", "groups.007.0.national_number",
+			"Item 007, 8, Groups.007.0.national_number, GROUPS.007.0.NATIONAL_NUMBER, groups.007.0.national_number."},
 	} {
-		res := client.PostBody("/api"+c.route, "application/json", []byte(c.body))
+		field := map[string]any{"national_number": "bad"}
+		var body map[string]any
+		switch c.route {
+		case "/placeholders-batch":
+			body = map[string]any{"payments": map[string]any{c.key: field}}
+		case "/placeholders-list":
+			body = map[string]any{"items": []any{field}}
+		default:
+			body = map[string]any{"groups": map[string]any{c.key: []any{field}}}
+		}
+		res := client.PostJSON("/api"+c.route, body)
 		var got struct {
 			Message string              `json:"message"`
 			Errors  map[string][]string `json:"errors"`
@@ -753,20 +822,27 @@ func TestTheFrameworksPlaceholders(t *testing.T) {
 		}
 	}
 
-	// A rule of the framework's own names the field by that label too.
-	for key, message := range map[string]string{
-		"guest": "The payments.guest.national number field is required.",
-		digits:  "The payments." + digits + ".national_number field is required.",
+	// A rule of the framework's names the field by that label too, and a
+	// missing field is named by its path, with every segment as it is written
+	// when an index is in it.
+	for _, c := range []struct {
+		name, route, body, path, message string
+	}{
+		{"a missing field under a map keyed by a word", "/placeholders-batch", `{"payments":{"guest":{}}}`,
+			"payments.guest.national_number", "The payments.guest.national number field is required."},
+		{"a missing field under a map keyed by a number", "/placeholders-batch", `{"payments":{"` + digits + `":{}}}`,
+			"payments." + digits + ".national_number", "The payments." + digits + ".national_number field is required."},
+		{"a missing field in a list under a map keyed by a word", "/placeholders-groups", `{"groups":{"Camel_Key":[{}]}}`,
+			"groups.Camel_Key.0.national_number", "The groups.Camel_Key.0.national_number field is required."},
 	} {
-		res := client.PostBody("/api/batch", "application/json", []byte(`{"payments":{"`+key+`":{}}}`))
+		res := client.PostBody("/api"+c.route, "application/json", []byte(c.body))
 		var got struct {
 			Message string              `json:"message"`
 			Errors  map[string][]string `json:"errors"`
 		}
-		path := "payments." + key + ".national_number"
-		if res.Status != 422 || json.Unmarshal([]byte(res.Body), &got) != nil || got.Message != message || len(got.Errors) != 1 ||
-			len(got.Errors[path]) != 1 || got.Errors[path][0] != message {
-			t.Errorf("a rule of the framework under the map key %q did not name the field by the label the guide describes", key)
+		if res.Status != 422 || json.Unmarshal([]byte(res.Body), &got) != nil || got.Message != c.message || len(got.Errors) != 1 ||
+			len(got.Errors[c.path]) != 1 || got.Errors[c.path][0] != c.message {
+			t.Errorf("%s: the 422 does not name the field as the guide describes", c.name)
 		}
 	}
 
@@ -780,37 +856,84 @@ func TestTheFrameworksPlaceholders(t *testing.T) {
 	if got := errs.Messages("national_number"); len(got) != 1 || got[0] != "Check the literal :attribute." {
 		t.Error("a label with a placeholder written in it did not go in as it is")
 	}
+
+	// A label covers :attribute of its own field only: the position
+	// placeholders still carry the key, and so does the other field's label
+	// in a rule of the framework's.
+	res := client.PostBody("/api/labeled-placeholders-batch", "application/json", []byte(`{"payments":{"007":{"national_number":"bad"}}}`))
+	var got struct {
+		Message string              `json:"message"`
+		Errors  map[string][]string `json:"errors"`
+	}
+	want := []string{"Item 007, 8, FIXED LABEL, fixed label.", "The fixed label field must match payments.007.other."}
+	if res.Status != 422 || json.Unmarshal([]byte(res.Body), &got) != nil || len(got.Errors) != 1 ||
+		!slices.Equal(got.Errors["payments.007.national_number"], want) {
+		t.Error("a fixed label did not leave the position placeholders and the other field's label as the guide describes")
+	}
 }
 
 // TestAFailedBrowserFormFlashesTheErrors: DontFlash keeps a field's value out
-// of the old input, and only a field whose path it lists. The errors are
-// flashed whatever it lists, each under its field's path. So a submitted map
-// key reaches the session in that path, and a message that names the field
-// reaches it with them: the guide says to keep numbers out of map keys, and
-// to write fixed messages.
+// of the old input, and only a field whose path it lists. The map above it
+// stays, with its key. The errors are flashed whatever it lists, each under
+// its field's path. So a submitted map key reaches the session in the old
+// input and in the errors, and a message that names the field reaches it
+// with them: the guide says to keep numbers out of map keys, and to write
+// fixed messages. The failures name the case only: old input is a submitted
+// value under a submitted key.
 func TestAFailedBrowserFormFlashesTheErrors(t *testing.T) {
-	path := "payments." + digits + ".national_number"
-	message := "Check the payments." + digits + ".national_number."
-	form := url.Values{"payments[" + digits + "][national_number]": {"bad"}}
+	const (
+		leaf     = "payments." + digits + ".national_number"
+		sibling  = "payments." + digits + ".label"
+		key      = "payments." + digits
+		named    = "Check the payments." + digits + ".national_number."
+		underAny = "payments.*.national_number"
+	)
+	form := url.Values{
+		"payments[" + digits + "][national_number]": {"bad"},
+		"payments[" + digits + "][label]":           {"ok"},
+		"name":                                      {"Jane"},
+		"password":                                  {"not-a-number"},
+	}
+	post := func(route string, dontFlash ...string) *webtest.Response {
+		return newTestAppFlashing(t, dontFlash...).From("/register").Post(route, form)
+	}
 
 	// The application lists the field of its own form only: the value under
-	// the map is flashed too.
-	newTestApp(t).From("/register").Post("/message-batch", form).
-		AssertRedirect("/register").
-		AssertSessionHasInput(path, "bad").
-		AssertInvalidMessage(path, message)
+	// the map is flashed too. The errors are flashed beside it.
+	const own = "the top-level field listed only"
+	s := flashed(t, post("/message-batch", "national_number"))
+	assertOldInput(t, s, own, leaf, "bad")
+	assertFlashedErrors(t, s, own, "", leaf, named)
 
-	// With the field's path under any key listed, the value stays out of the
-	// old input. The errors do not stay out of the session.
-	const underAnyKey = "payments.*.national_number"
-	newTestAppFlashing(t, "national_number", underAnyKey).From("/register").Post("/message-batch", form).
-		AssertRedirect("/register").
-		AssertSessionMissingInput(path).
-		AssertInvalidMessage(path, message)
-	newTestAppFlashing(t, "national_number", underAnyKey).From("/register").Post("/batch", form).
-		AssertRedirect("/register").
-		AssertSessionMissingInput(path).
-		AssertInvalidMessage(path, anyMessage)
+	// With the leaf's path under any key listed, the value stays out of the
+	// old input. The map stays, with the key in it, and the sibling under the
+	// key. The errors do not stay out of the session.
+	s = flashed(t, post("/message-batch", "national_number", underAny))
+	const anyKey = "the leaf under any key"
+	assertOldInput(t, s, anyKey, leaf, nil)
+	assertOldInput(t, s, anyKey, key, present)
+	assertOldInput(t, s, anyKey, sibling, "ok")
+	assertOldInput(t, s, anyKey, "name", "Jane")
+	assertOldInput(t, s, anyKey, "password", nil)
+	assertFlashedErrors(t, s, anyKey, "", leaf, named)
+
+	// With the whole map listed, nothing of it is flashed. The errors still
+	// are, with the default message.
+	s = flashed(t, post("/batch", "national_number", "payments"))
+	const whole = "the whole map listed"
+	assertOldInput(t, s, whole, "payments", nil)
+	assertOldInput(t, s, whole, leaf, nil)
+	assertOldInput(t, s, whole, "name", "Jane")
+	assertFlashedErrors(t, s, whole, "", leaf, anyMessage)
+
+	// The framework keeps a password field and the top-level _form out
+	// itself. The value of _form names the bag the errors are flashed in.
+	form.Set("_form", "batch")
+	s = flashed(t, post("/batch", "national_number"))
+	const framework = "the framework's own exclusions"
+	assertOldInput(t, s, framework, "password", nil)
+	assertOldInput(t, s, framework, "_form", nil)
+	assertFlashedErrors(t, s, framework, "batch", leaf, anyMessage)
 }
 
 // ContactFilter is the optional field of the validation guide.
