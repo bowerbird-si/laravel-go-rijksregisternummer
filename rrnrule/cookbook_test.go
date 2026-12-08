@@ -89,7 +89,7 @@ func peopleOptions() laravel.Options {
 
 func TestCookbookRegistration(t *testing.T) {
 	client := laraveltest.New(t, registrationOptions())
-	year, _ := rrn.MustParse(digits).BirthYear()
+	year, _ := parsed(t, digits).BirthYear()
 
 	// A browser form: the number is validated, used, and not flashed back.
 	assertAcceptedForm(t, client.From("/register").Post("/register", url.Values{"name": {"Jane"}, "national_number": {digits}}), year)
@@ -103,7 +103,7 @@ func TestCookbookRegistration(t *testing.T) {
 
 func TestCookbookFilter(t *testing.T) {
 	client := laraveltest.New(t, peopleOptions())
-	year, _ := rrn.MustParse(digits).BirthYear()
+	year, _ := parsed(t, digits).BirthYear()
 
 	// Without a number, or with one that is rejected, the handler does not
 	// list everybody. A failure names the case only: the framework's own

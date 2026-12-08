@@ -46,7 +46,7 @@ func (f *sometimesTypedFilter) Rules() validation.Rules {
 }
 
 func typedFilterResponse(r *web.Request) *web.Response {
-	form := typedFilter{NationalNumber: rrn.MustParse(digits), Page: 1}
+	form := typedFilter{NationalNumber: digitsNumber, Page: 1}
 	if err := r.QueryInto(&form); err != nil {
 		return web.Fail(err)
 	}
@@ -69,7 +69,7 @@ func stringFilterResponse(r *web.Request, start *string) *web.Response {
 
 func sometimesTypedFilterResponse(r *web.Request) *web.Response {
 	form := sometimesTypedFilter{
-		NationalNumber: validation.Sometimes[rrn.Number]{Value: rrn.MustParse(digits)},
+		NationalNumber: validation.Sometimes[rrn.Number]{Value: digitsNumber},
 		Page:           1,
 	}
 	if err := r.QueryInto(&form); err != nil {
@@ -251,7 +251,7 @@ func outerStringFilterResponse(r *web.Request) *web.Response {
 
 func presentTypedFilterResponse(r *web.Request) *web.Response {
 	form := presentTypedFilter{
-		NationalNumber: validation.Sometimes[rrn.Number]{Present: true, Value: rrn.MustParse(digits)},
+		NationalNumber: validation.Sometimes[rrn.Number]{Present: true, Value: digitsNumber},
 		Page:           1,
 	}
 	if err := r.QueryInto(&form); err != nil {
