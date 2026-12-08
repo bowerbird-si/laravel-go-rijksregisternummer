@@ -60,12 +60,15 @@ tests that hold each control, is in [`design/threat-model.md`](../design/threat-
   application needs it, and for as long as it needs it.
 - **The transport.** Send the number in a request body. A query string is stored in a browser's
   history and in access logs, whoever logs it.
-- **The session.** When a browser form fails validation, Laravel flashes the submitted fields.
-  Keep the number out with `DontFlash`: see [Validation in Laravel for Go](validation.md).
-- **Names.** Do not use a number as a field name, a map key or a label. The framework puts field
-  names and map keys under `errors`, and puts all three into the messages of its own rules, so a
-  number there comes back in the response. The package's rules name no field in their messages: a
-  field inside a map is named by a key that was submitted.
+- **The session.** When a browser form fails validation, Laravel flashes the submitted fields, and
+  the errors. `DontFlash` keeps a field's value out of the old input, for each path it lists. It does
+  not keep the errors out: each is in the session under its field's path. See
+  [Validation in Laravel for Go](validation.md).
+- **Names.** Do not use a number as a field name, a map key or a label. The framework puts the
+  field's path, with a submitted key in it, under `errors` and into the session's errors, and puts the
+  field's label, which comes from its name, its path or a label set on it, into the messages of its
+  own rules. So a number there comes back in the response and in the session. The package's rules
+  name no field in their default messages: a field inside a map is named by a key that was submitted.
 - **Query filters.** A filter value that fails its rules is dropped, and the request goes on with
   the default: 200. It gets a 400 instead when the parameter cannot be dropped because the field
   is required, or when the default it falls back to fails a rule. When the number must constrain
@@ -73,7 +76,8 @@ tests that hold each control, is in [`design/threat-model.md`](../design/threat-
 - **Messages you write.** The rules' default messages are fixed text. A `Message` text, a label or
   a `rule.Message` text of your own can name anything, and a `:attribute` in it is the field's
   label, or, for a field without one, a label the framework makes from its path, which holds a
-  submitted map key: keep the number out of them, and write them as fixed text.
+  submitted map key. `:index` and `:position` name a map key that is a whole number too. Keep the
+  number out of them, and write them as fixed text.
 - **Issuance.** The package checks the format the PHP package checks. It does not know whether the
   register assigned a number, and it rejects a bisnummer whose day field is above 31 when the month
   is known, a shape Belgium's social security register documents; with an unknown month the day

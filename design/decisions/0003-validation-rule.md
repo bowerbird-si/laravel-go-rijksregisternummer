@@ -28,10 +28,11 @@ A number is personal data, and Laravel flashes submitted fields to the session w
 fails.
 
 Laravel for Go puts a field's label where `:attribute` stands, and makes one from the field's path
-when it has none: the path in lowercase words, kept as it is when a segment is a number
-(`defaultLabel` in `validation/messages.go`, v0.2.0). The path of a field inside a map holds the key
-that was submitted. So a message with `:attribute` carried that key: as it is for a key that is a
-number, and in lowercase words for any other. A batch form keyed by a number answered "The
+when it has none: the path in lowercase words. A path with a segment that is a whole number in decimal
+keeps every segment as it is written (`defaultLabel` in `validation/messages.go`, v0.2.0). The path of
+a field inside a map holds the key that was submitted. So a message with `:attribute` carried that key:
+as it is for a key that is a number, and in lowercase words for any other. `:index` and `:position`
+took a key that is a number for an index. A batch form keyed by a number answered "The
 payments.<number>.national_number field must be …". The Rust port of the same PHP package,
 `laravel-rust-rijksregisternummer`, made the message of its rule fixed text for that reason.
 
@@ -60,10 +61,10 @@ payments.<number>.national_number field must be …". The Rust port of the same 
 - The default messages are fixed text, the same for every field: "This field must be a valid national
   register number." and "This field must be an 11-digit national register number." They name no field
   and no value. A message given with `Message` is the caller's, and an empty text keeps the default:
-  the package doc, the example and the guide say to write it as fixed text, because its `:attribute`
+  the package doc and the validation guide say to write it as fixed text, because its `:attribute`
   is the field's label, or, for a field without one, a label the framework makes from its path. Under
-  `errors` a field is named by its path, with a label or without. They set `web.Errors{DontFlash: …}`
-  for the field.
+  `errors` a field is named by its path, with a label or without. The example shows a default message
+  and sets `web.Errors{DontFlash: …}` for the field.
 
 ## Consequences
 
@@ -75,5 +76,7 @@ payments.<number>.national_number field must be …". The Rust port of the same 
   name says is worse. The guide says to bind the number as a `string`.
 - `rule.Required` alone still passes a zero `rrn.Number` without a request; `rrnrule.Any()` catches it.
 - The two default messages are part of the contract: changing one is a breaking change.
-- A submitted map key still comes back in a 422, as the key of the entry under `errors`: that is the
-  framework's shape, and the guide says to keep numbers out of field names, map keys and labels.
+- A submitted map key still comes back in a 422, as the key of the entry under `errors`, and, for a
+  browser form, in the session's errors under the same path: that is the framework's shape.
+  `DontFlash` keeps a field's value out of the old input and nothing else. The guide says to keep
+  numbers out of field names, map keys and labels.

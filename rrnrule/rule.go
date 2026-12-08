@@ -76,10 +76,11 @@ func Any() Rule { return Rule{mode: modeAny} }
 func Digits() Rule { return Rule{mode: modeDigits} }
 
 // Message returns a copy of r that reports text instead of its default
-// message. An empty text keeps the default. Placeholders such as :attribute
-// still expand: to the field's label, or, when it has none, to a label the
-// framework makes from its path, which holds the submitted key of a map. So
-// write fixed text there too.
+// message. An empty text keeps the default. The framework replaces the
+// placeholders of the message, in one pass: :attribute is the field's label,
+// or, when it has none, a label it makes from the path, which holds the
+// submitted key of a map, and :index and :position name a map key that is a
+// whole number. So write fixed text there too.
 func (r Rule) Message(text string) Rule {
 	r.message = text
 	return r

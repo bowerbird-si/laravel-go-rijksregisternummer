@@ -45,7 +45,7 @@ The same code is in [`example_test.go`](example_test.go); CI compiles and runs i
 
 A register number is personal data, so `fmt` prints `xx.xx.xx-xxx.xx` for a nonzero `Number` with
 every verb it hands to the type, `log/slog`'s built-in handlers log the same for a nonzero `Number`
-given as an attribute, and no error message contains one. Ask for the number with `HumanFormat` or
+given as an attribute, and no error of the parsers contains one. Ask for the number with `HumanFormat` or
 `Digits` when the application means to use it:
 
 ```go
@@ -150,7 +150,7 @@ There is nothing to configure. Import `github.com/bowerbird-si/laravel-go-rijksr
 The `rrn` package needs Go 1.27 or later and nothing else. Only `rrnrule` uses the framework.
 
 <!-- kit:counts -->
-82 tests · 185 PHP fixtures · 1 fuzz target (counted by `kit readme`)
+84 tests · 185 PHP fixtures · 1 fuzz target (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

@@ -42,8 +42,10 @@ design is shared with laravel-rust-rijksregisternummer, which owns the test fixt
   `UnmarshalText`, and `json.Number` (`rrnrule/rule_test.go::TestTypesThatReadTextFail`,
   `TestTypedFieldInARequest`). Their default messages are fixed text, the same for every field:
   a field inside a map is named by a key that was submitted, and a message that named the field
-  would carry it, as the label the framework makes from the path when the field has none
-  (`rrnrule/rule_test.go::TestANumberAsAMapKeyIsInNoMessage`, `TestALabelIsInMessagesOnly`).
+  would carry it, as the label the framework makes from the path when the field has none, and
+  through `:index` and `:position` for a key that is a number
+  (`rrnrule/rule_test.go::TestANumberAsAMapKeyIsInNoMessage`, `TestMessages`,
+  `TestALabelIsInMessagesOnly`, `TestTheFrameworksPlaceholders`).
 - **Query filters.** With `QueryInto`, `Any` fails a typed default as soon as the query has a parameter,
   and the request then loses data or fails. The guide says to bind the number as a `*string`, and what
   happens to the other parameters (`rrnrule/query_test.go`).
@@ -81,7 +83,9 @@ design is shared with laravel-rust-rijksregisternummer, which owns the test fixt
   a value that holds a `Number` by its fields.
 - **Outside the package.** The application's own logs of request bodies, access logs with a query string,
   browser history, and error bags: the guide says to send a number in a request body, to keep it out of
-  flashed input with `DontFlash`, and out of field names, map keys and labels. The framework names
+  flashed input with `DontFlash`, and out of field names, map keys and labels. `DontFlash` keeps a
+  field's value out of the old input only: the errors of a failed browser form are flashed under each
+  field's path (`rrnrule/rule_test.go::TestAFailedBrowserFormFlashesTheErrors`). The framework names
   a field by its path under `errors`, and puts its label, set or made from its path, into the
   messages of its own rules and of any message with `:attribute`.
 - **Issuance.** The package checks the format the pinned PHP package checks. It does not know whether the

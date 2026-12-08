@@ -27,7 +27,9 @@ Every number on this page is made up and cannot be anybody's today.
 ## A number is personal data
 
 When a browser form fails validation, Laravel flashes the submitted fields to the session, so the form
-can show them again. Leave the number out with `DontFlash` in the application's options:
+can show them again. Leave the number out with `DontFlash` in the application's options. It takes the
+field's path: `national_number` is the field of the form above, and `payments.*.national_number` is the
+field under each key of a map:
 
 ```go
 app, err := laravel.New(laravel.Options{
@@ -37,16 +39,21 @@ app, err := laravel.New(laravel.Options{
 })
 ```
 
-The other fields are still flashed; the person types the number again. The rules' default messages are
-fixed text: they name no field and no value, because a field inside a map is named by a key that was
-submitted. Keep the `Message` texts you write fixed too: their `:attribute` is the field's label, and a
-field without one gets a label the framework makes from its path, which holds a submitted map key. Keep
-numbers out of field names, map keys and labels as well: the framework puts field names and map keys
-under `errors`, and all three into the messages of its own rules. A number used as a key of a map, as
-in a batch form, comes back in the 422 as the key of an entry, in no message of the package's rules.
+The other fields are still flashed; the person types the number again. `DontFlash` keeps a field's
+value out of the old input the session holds. It does not keep the errors out of the session: a failed
+browser form flashes them too, each under its field's path. So a number used as a key of a map, as in a
+batch form, is in the session in that path, and comes back in the 422 as the key of an entry under
+`errors`.
 
-`DontFlash` keeps the number out of the session. It does not keep it out of a browser's history or out
-of an access log: a query string is stored in both. Send the number in a request body.
+The rules' default messages are fixed text: they name no field and no value, because a field inside a
+map is named by a key that was submitted. A message you write can name it: `:attribute` is the field's
+label, and a field without one gets a label the framework makes from its path, which holds a submitted
+map key. So keep the `Message` texts you write fixed too. Keep numbers out of field names, map keys and
+labels as well: the framework puts the field's label, which comes from any of the three, into the
+messages of its own rules.
+
+`DontFlash` does not keep the number out of a browser's history or out of an access log: a query string
+is stored in both. Send the number in a request body.
 
 ## Walkthrough
 
@@ -97,8 +104,8 @@ with `validation.Validate`, nothing is trimmed first: `Any` still accepts outer 
 ## Messages
 
 `Message` replaces a rule's message with text of your own. An empty text keeps the default message.
-`:attribute` expands to the field's label. A field without one gets a label the framework makes from its
-path:
+The framework replaces the placeholders of a message, in one pass. `:attribute` is the field's label,
+and a field without one gets a label the framework makes from its path:
 
 ```go
 rule.Field(&f.NationalNumber, rrnrule.Any().Message("Enter a valid :attribute.")).Label("national register number")
@@ -109,18 +116,28 @@ The framework's `rule.Message` works too, and takes precedence over `Message`:
 
 ```go
 rule.Field(&f.NationalNumber, rule.Message(rrnrule.Any(), "Check the :attribute."))
-// Check national number.
+// Check the national number.
 ```
 
 A label goes into messages only. Under `errors`, a field is named by its path, with a label or
 without: the field above is `national_number` there.
 
 The label the framework makes is the path in lowercase words: `national_number` reads "national number"
-and `lastName` reads "last name". A path with a number in it stays as it is. The path of a field inside
-a map holds the key that was submitted, so the label does too: `payments.guest.national_number` reads
-"payments.guest.national number", and a key that is a number stays in it as it is. The framework's own
-messages name the field the same way. So write a message of your own as fixed text, as the defaults are,
-or give the field a label, and keep numbers out of field names and map keys.
+and `LastName` reads "last name". A path with a segment that is a whole number in it keeps every segment
+as it is written: `items.0.national_number` reads "items.0.national_number", and so does
+`groups.guest.0.national_number`, word in it or not. A digit inside a word is not a number:
+`payments.room2.national_number` reads "payments.room2.national number".
+
+The path of a field inside a map holds the key that was submitted, so the label does too. That is why
+a message of your own should be fixed text, as the defaults are, or give the field a label: one that
+names the field carries a submitted key into the response and into the session's errors.
+
+`:attribute` is replaced in the message, and the label goes in as it is: a `:attribute` written in a
+label is not replaced again. The other placeholders are filled in as well, each with its own meaning.
+`:Attribute` and `:ATTRIBUTE` are the label with a capital first letter and in capitals. `:index` and
+`:position` are the field's place in a list, counted from 0 and from 1; the framework takes a map key
+that is a whole number for an index, so those two name a submitted key too. Outside a list, and under
+a key that is not a whole number, they stay as written.
 
 ## Optional fields
 

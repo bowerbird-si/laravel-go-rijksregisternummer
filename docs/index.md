@@ -10,8 +10,8 @@ The `rrnrule` package adds validation rules for Laravel for Go.
 
 A register number is personal data, so `fmt` prints `xx.xx.xx-xxx.xx` for a nonzero `Number` with
 every verb it hands to the type, `log/slog`'s built-in handlers log the same for a nonzero `Number`
-given as an attribute, no error message contains one, and the validation rules' default messages
-are fixed text that names no field. Every number in this guide is made up and cannot be anybody's today.
+given as an attribute, no error of the parsers contains one, and the validation rules' default messages
+are fixed text that name no field. Every number in this guide is made up and cannot be anybody's today.
 
 Install the module:
 
