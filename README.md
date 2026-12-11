@@ -144,7 +144,7 @@ There is nothing to configure. Import `github.com/bowerbird-si/laravel-go-rijksr
 <!-- kit:compatibility -->
 | Module | Framework | Lowest supported | Latest tested | Go |
 | --- | --- | --- | --- | --- |
-| `github.com/bowerbird-si/laravel-go-rijksregisternummer` | `go.laravel.com` v0.2.0 | v0.2.0 | v0.2.0 | 1.27 |
+| `github.com/bowerbird-si/laravel-go-rijksregisternummer` | `go.laravel.com` v0.3.0 | v0.3.0 | v0.3.0 | 1.27 |
 <!-- /kit:compatibility -->
 
 The `rrn` package needs Go 1.27 or later and nothing else. Only `rrnrule` uses the framework.
