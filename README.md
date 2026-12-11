@@ -6,7 +6,7 @@
 
 Go port of [`setbased/rijksregisternummer`](https://github.com/SetBased/php-rijksregisternummer): validate, format, parse and create Belgian national register numbers (rijksregisternummers, bisnummers and self-assigned numbers) for Go and Laravel for Go. Community package, not affiliated with Laravel. A number such as `93.09.17-003.77` has 11 digits: the birth date, a sequence number and two check digits. The `rrn` package parses, checks, formats and creates numbers with the standard library only; `rrnrule` adds validation rules for Laravel for Go. The tests compare the output with fixtures that the PHP package generates.
 
-**Status:** alpha. v0.1.0 is the first release; the API may still change before 1.0.
+**Status:** alpha. The API may still change before 1.0.
 
 ## Quick start
 

@@ -95,7 +95,7 @@ field's messages (the order of the two keys is not fixed):
 `ExampleRoute` in `rrnrule/example_test.go` sends both numbers to a route like this one, and runs in
 the package's tests.
 
-The rules need `go.laravel.com` v0.2.0. The `rrn` package itself does not import the framework.
+The rules need `go.laravel.com` v0.3.0. The `rrn` package itself does not import the framework.
 
 ## The two rules
 
