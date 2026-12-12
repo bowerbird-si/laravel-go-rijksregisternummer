@@ -46,9 +46,9 @@ are flashed in the bag that validation names, as `ValidateIn` does. A validation
 `Validate` does, takes the bag a top-level `_form` names, and a visitor chooses that value. With `_form`
 missing, empty or not a string, the failure takes the bag that is current when the response is written:
 the default bag, which is named `default`, when the handler returns the failure at once, as the
-handler in the walkthrough below does. Each validation on a request sets the bag anew: name the bag
-on the validation that can fail, with a fixed word, and return its failure before another
-validation runs. `DontFlash` keeps a field's value out of the old input the session holds, and
+handler in the walkthrough below does. The body methods `Validate`, `ValidateInto`, `ValidateIn`
+and `ValidateInInto` each select a bag. `QueryInto` leaves the bag unchanged. Name the bag on the
+validation that can fail and return the failure before another body validation runs. `DontFlash` keeps a field's value out of the old input the session holds, and
 nothing more:
 
 - The errors are flashed too, each under its field's path. So a number used as a key of a map, as in
@@ -136,13 +136,15 @@ without: the field above is `national_number` there.
 
 The label the framework makes is the path in lowercase words: `national_number` reads "national number"
 and `LastName` reads "last name". A path with a segment that is digits only, and not more than fits in
-64 bits, keeps every segment as it is written: `items.0.national_number` reads "items.0.national_number",
+64 bits, initially keeps every segment as it is written: `items.0.national_number` reads "items.0.national_number",
 and so does `groups.guest.0.national_number`, word in it or not. A digit inside a word is no such a
 segment: `payments.room2.national_number` reads "payments.room2.national number".
 
 The path of a field inside a map holds the key that was submitted, and so does the label the framework
-makes from that path, in lowercase words or as the path is written. That is why a message of your own
-should be fixed text, as the defaults are. A label you set is not enough. It replaces the label the
+makes from that path. If the path contains a segment that reads as an integer, the framework
+fills in `:index` and `:position` in the generated label too. For example, a map key named
+`:position` followed by list index `0` yields the label `groups.1.0.national_number` and the error
+key `groups.:position.0.national_number`. A message of your own should be fixed text, as the defaults are. A label you set is not enough. It replaces the label the
 framework would have made, for `:attribute`, `:Attribute` and `:ATTRIBUTE` alike, and it is for
 `:attribute` of its own field only. But `:index` and `:position` written in a label are replaced in the
 label first, with the submitted key: a label of `fixed :index at :position`, under the key `007`, goes

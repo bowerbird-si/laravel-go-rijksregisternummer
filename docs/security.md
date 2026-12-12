@@ -66,10 +66,11 @@ tests that hold each control, is in [`design/threat-model.md`](../design/threat-
   around a field it lists: the old input still holds the map, the key in it. The framework leaves
   out, itself, the fields named `password`, `password_confirmation` and `current_password`, at any
   depth, and the top-level `_form`. The errors of a validation that names no bag, as `Validate` does,
-  go in the bag a top-level `_form` names, and a visitor chooses that value. Each validation on a
-  request sets the bag anew, and a failure that names no bag itself and finds no `_form` takes the
-  bag that is current when the response is written: name the bag on the validation that can fail, as
-  `ValidateIn` does, and return the failure before another validation runs. See
+  go in the bag a top-level `_form` names, and a visitor chooses that value. The body methods
+  `Validate`, `ValidateInto`, `ValidateIn` and `ValidateInInto` each select a bag. `QueryInto` leaves
+  the bag unchanged. A failure without an explicit bag or `_form` takes the bag that is current
+  when the response is written. Name the bag on the validation that can fail, as `ValidateIn` does,
+  and return the failure before another body validation runs. See
   [Validation in Laravel for Go](validation.md).
 - **Names.** Do not use a number as a field name, a map key or a label. The framework puts the
   field's path, with a submitted key in it, under `errors` of a 422 and of the 400 a filter answers,

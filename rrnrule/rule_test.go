@@ -310,19 +310,37 @@ func newTestAppFlashing(t *testing.T, dontFlash ...string) *laraveltest.Client {
 					}
 					return web.Text(form.NationalNumber)
 				})
-				// A handler that keeps a failure, validates again, and returns the
-				// failure then (TestAFailedBrowserFormFlashesTheErrors).
-				route.Post("/register-saved", func(r *web.Request) *web.Response {
-					form, err := r.Validate[RegistrationForm]()
-					if err != nil {
-						saved := err
-						if _, later := r.ValidateIn[nameForm]("after"); later != nil {
-							return web.Fail(later)
+				// Keep the initial failure across a later body or query validation.
+				for _, c := range []struct {
+					path        string
+					body, query bool
+				}{
+					{path: "/register-saved", body: true},
+					{path: "/register-saved-query", query: true},
+					{path: "/register-saved-body-query", body: true, query: true},
+				} {
+					route.Post(c.path, func(r *web.Request) *web.Response {
+						form, saved := r.Validate[RegistrationForm]()
+						if saved == nil {
+							return web.Text(form.NationalNumber)
+						}
+						if c.body {
+							if _, err := r.ValidateIn[nameForm]("after"); err != nil {
+								return web.Fail(err)
+							}
+						}
+						if c.query {
+							var query nameForm
+							if err := r.QueryInto(&query, rule.Field(&query.Name, rule.Required)); err != nil {
+								return web.Fail(err)
+							}
+							if query.Name != "filter" {
+								return web.Text("query binding failed")
+							}
 						}
 						return web.Fail(saved)
-					}
-					return web.Text(form.NationalNumber)
-				})
+					})
+				}
 				route.Post("/batch", func(r *web.Request) *web.Response { return ok[batchForm](r) })
 				route.Post("/message-batch", func(r *web.Request) *web.Response { return ok[messageBatchForm](r) })
 			},
@@ -528,7 +546,7 @@ func assertBodyIs(t *testing.T, res *webtest.Response, status int, name, body st
 // assertRedirectsTo fails the test unless the response to the request the
 // test sent is a redirect to location. The failure names the case only: the
 // framework's own assertion prints the response, which can hold what was
-// submitted.
+// submitted. Redirect documents the status and destination.
 func assertRedirectsTo(t *testing.T, res *webtest.Response, location, name string) {
 	t.Helper()
 	sent := res
@@ -1072,8 +1090,9 @@ func TestALabelIsInMessagesOnly(t *testing.T) {
 // path's keys and indices that reads as an integer: :index is that key as it
 // was sent, and :position that number plus one. A path with a segment that is
 // digits only, up to what fits in 64 bits, stays as it is, every segment of
-// it; a digit inside a word is no such segment. A label goes in with :index
-// and :position replaced in it, and a :attribute written in it as it is, and
+// it when the label is first built; a digit inside a word is no such segment.
+// The framework replaces :index and :position in both generated and explicit
+// labels. It leaves :attribute within a label as written. A label
 // covers :attribute of its own field only: the position placeholders, in the
 // message or in a label, and another field's label in a rule of the
 // framework's, still carry a submitted key. None of this is the package's
@@ -1114,6 +1133,8 @@ func TestTheFrameworksPlaceholders(t *testing.T) {
 			"Item 0, 1, Items.0.national_number, ITEMS.0.NATIONAL_NUMBER, items.0.national_number."},
 		{"a list inside a map keyed by a word", "/placeholders-groups", "guest", "groups.guest.0.national_number",
 			"Item 0, 1, Groups.guest.0.national_number, GROUPS.GUEST.0.NATIONAL_NUMBER, groups.guest.0.national_number."},
+		{"a list inside a map keyed by :position", "/placeholders-groups", ":position", "groups.:position.0.national_number",
+			"Item 0, 1, Groups.1.0.national_number, GROUPS.1.0.NATIONAL_NUMBER, groups.1.0.national_number."},
 		{"a list inside a map keyed by a number", "/placeholders-groups", digits, "groups." + digits + ".0.national_number",
 			"Item " + digits + ", 93091700378, Groups." + digits + ".0.national_number, GROUPS." + digits + ".0.NATIONAL_NUMBER, groups." + digits + ".0.national_number."},
 		{"a list inside a map keyed by a number with a leading zero", "/placeholders-groups", "007", "groups.007.0.national_number",
@@ -1133,9 +1154,8 @@ func TestTheFrameworksPlaceholders(t *testing.T) {
 		assertRejected(t, res, 422, c.name, c.path, c.message)
 	}
 
-	// A rule of the framework's names the field by that label too, and a
-	// missing field is named by its path, with every segment as it is written
-	// when an index is in it.
+	// Required uses the generated label too. The error key keeps the original
+	// path even when a placeholder in the label is filled in.
 	for _, c := range []struct {
 		name, route, body, path, message string
 	}{
@@ -1145,6 +1165,14 @@ func TestTheFrameworksPlaceholders(t *testing.T) {
 			"payments." + digits + ".national_number", "The payments." + digits + ".national_number field is required."},
 		{"a missing field in a list under a map keyed by a word", "/placeholders-groups", `{"groups":{"Camel_Key":[{}]}}`,
 			"groups.Camel_Key.0.national_number", "The groups.Camel_Key.0.national_number field is required."},
+		{"a missing field in a list under :position", "/placeholders-groups", `{"groups":{":position":[{}]}}`,
+			"groups.:position.0.national_number", "The groups.1.0.national_number field is required."},
+		{"a missing field in a list under :index", "/placeholders-groups", `{"groups":{":index":[{}]}}`,
+			"groups.:index.0.national_number", "The groups.0.0.national_number field is required."},
+		{"a missing field in a list under :attribute", "/placeholders-groups", `{"groups":{":attribute":[{}]}}`,
+			"groups.:attribute.0.national_number", "The groups.:attribute.0.national_number field is required."},
+		{"a missing field under :position without a numeric segment", "/placeholders-batch", `{"payments":{":position":{}}}`,
+			"payments.:position.national_number", "The payments.:position.national number field is required."},
 	} {
 		res := client.PostBody("/api"+c.route, "application/json", []byte(c.body))
 		assertRejected(t, res, 422, c.name, c.path, c.message)
@@ -1297,16 +1325,18 @@ func TestAFailedBrowserFormFlashesTheErrors(t *testing.T) {
 	s = flashed(t, post("/register-in", "national_number"))
 	const chosen = "a bag the failing validation names"
 	assertFlashedErrors(t, s, chosen, "fixed-bag", "national_number", "The national number field is required.")
-	assertOldInputIs(t, s, chosen, object{
+	wantForm := object{
 		"name": "Jane", "account_password": "not-a-number",
 		"payments": object{digits: object{"national_number": "bad", "label": "ok"}},
-	})
+	}
+	assertOldInputIs(t, s, chosen, wantForm)
 
-	// Each validation on a request sets the bag anew. A validation that names
+	// Each validation of the body sets the bag anew. A validation that names
 	// none, after one that named one, hands the errors to _form's choice.
 	s = flashed(t, post("/register-then", "national_number"))
 	const anew = "a bag named on an earlier validation only"
 	assertFlashedErrors(t, s, anew, "submitted-bag", "national_number", "The national number field is required.")
+	assertOldInputIs(t, s, anew, wantForm)
 
 	// _form names a bag only when it is a string at the top: empty, or a
 	// list, it leaves the errors in the default bag. "default" is written
@@ -1320,6 +1350,7 @@ func TestAFailedBrowserFormFlashesTheErrors(t *testing.T) {
 		plain.Set(c.key, c.value)
 		s = flashed(t, newTestAppFlashing(t, "national_number").From("/register").Post("/register", plain))
 		assertFlashedErrors(t, s, c.name, "default", "national_number", digitsMessage)
+		assertOldInputIs(t, s, c.name, object{"name": "Jane"})
 	}
 
 	// A failure that named no bag and found no _form takes the bag that is
@@ -1328,14 +1359,22 @@ func TestAFailedBrowserFormFlashesTheErrors(t *testing.T) {
 	// of a later validation when the handler keeps it that long. A failure
 	// that found a _form keeps the bag it named, whatever runs before it is
 	// returned.
-	bare := url.Values{"name": {"Jane"}}
-	s = flashed(t, newTestAppFlashing(t, "national_number").From("/register").Post("/register", bare))
-	assertFlashedErrors(t, s, "a failure returned at once", "default", "national_number", "The national number field is required.")
-	assertOldInputIs(t, s, "a failure returned at once", object{"name": "Jane"})
-	s = flashed(t, newTestAppFlashing(t, "national_number").From("/register").Post("/register-saved", bare))
-	assertFlashedErrors(t, s, "a failure returned after another validation", "after", "national_number", "The national number field is required.")
-	s = flashed(t, newTestAppFlashing(t, "national_number").From("/register").Post("/register-saved", url.Values{"name": {"Jane"}, "_form": {"original"}}))
-	assertFlashedErrors(t, s, "a failure that named a bag, returned after another validation", "original", "national_number", "The national number field is required.")
+	for _, c := range []struct{ name, path, formBag, wantBag string }{
+		{"a failure returned at once", "/register", "", "default"},
+		{"a failure returned after another body validation", "/register-saved", "", "after"},
+		{"a failure with _form returned after another body validation", "/register-saved", "original", "original"},
+		{"a failure returned after QueryInto", "/register-saved-query?name=filter", "", "default"},
+		{"a failure with _form returned after QueryInto", "/register-saved-query?name=filter", "original", "original"},
+		{"a failure returned after a named body validation and QueryInto", "/register-saved-body-query?name=filter", "", "after"},
+	} {
+		body := url.Values{"name": {"Jane"}}
+		if c.formBag != "" {
+			body.Set("_form", c.formBag)
+		}
+		s = flashed(t, newTestAppFlashing(t, "national_number").From("/register").Post(c.path, body))
+		assertFlashedErrors(t, s, c.name, c.wantBag, "national_number", "The national number field is required.")
+		assertOldInputIs(t, s, c.name, object{"name": "Jane"})
+	}
 
 	// The same exclusions inside a list: the three names are left out of
 	// every map of it, and nothing else is.

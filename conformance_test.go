@@ -1,6 +1,7 @@
 package rrn_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -32,15 +33,16 @@ type conformanceCase struct {
 
 func readGroup(t *testing.T, group string) []conformanceCase {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(conformanceDir, group+".json"))
+	path := filepath.Join(conformanceDir, group+".json")
+	raw, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("read fixture group %q from %s (expected an object with a cases array): %v", group, path, err)
 	}
 	var file struct {
 		Cases []conformanceCase `json:"cases"`
 	}
 	if err := json.Unmarshal(raw, &file); err != nil {
-		t.Fatalf("decode %s.json: %v", group, err)
+		t.Fatalf("decode fixture group %q (expected an object with a cases array): %v", group, err)
 	}
 	seen := make(map[string]bool, len(file.Cases))
 	for _, c := range file.Cases {
@@ -74,7 +76,7 @@ func result(t *testing.T, c conformanceCase) phpResult {
 	t.Helper()
 	var out phpResult
 	if err := json.Unmarshal(c.Out, &out); err != nil {
-		t.Fatalf("case %q: decode out: %v", c.ID, err)
+		t.Fatalf("case %q: decode out (expected an object with a value or error): %v", c.ID, err)
 	}
 	return out
 }
@@ -190,7 +192,7 @@ func sameNumber(t *testing.T, id string, n rrn.Number, php phpResult) {
 	t.Helper()
 	var want string
 	if err := json.Unmarshal(php.Value, &want); err != nil || php.Error != "" {
-		t.Fatalf("case %q: PHP did not return a number: %s %s", id, php.Error, php.Message)
+		t.Fatalf("case %q: expected PHP's machine format as text (decode error: %v)", id, err)
 	}
 	if got := n.Digits(); got != want {
 		t.Fatalf("case %q: Go and PHP made different numbers", id)
@@ -206,7 +208,7 @@ func TestConformanceClean(t *testing.T) {
 				Mode  string  `json:"mode"`
 			}
 			if err := json.Unmarshal(c.Input, &input); err != nil {
-				t.Fatal(err)
+				t.Fatalf("case %q: decode input (expected an object with a text or null value and a text mode): %v", c.ID, err)
 			}
 			php := result(t, c)
 			text := ""
@@ -228,7 +230,7 @@ func TestConformanceClean(t *testing.T) {
 			}
 			var want string
 			if err := json.Unmarshal(php.Value, &want); err != nil {
-				t.Fatalf("case %q: PHP's clean returned %s", c.ID, php.Value)
+				t.Fatalf("case %q: decode PHP Clean value (expected text): %v", c.ID, err)
 			}
 			if got != want {
 				differs(t, c.ID)
@@ -243,7 +245,7 @@ func TestConformanceFormat(t *testing.T) {
 		t.Run(c.ID, func(t *testing.T) {
 			var input *string
 			if err := json.Unmarshal(c.Input, &input); err != nil {
-				t.Fatal(err)
+				t.Fatalf("case %q: decode input (expected text or null): %v", c.ID, err)
 			}
 			php := result(t, c)
 			text := ""
@@ -254,7 +256,7 @@ func TestConformanceFormat(t *testing.T) {
 			// gives "": Format is called for that case too.
 			want := ""
 			if err := json.Unmarshal(php.Value, &want); err != nil {
-				t.Fatalf("case %q: PHP's format returned %s", c.ID, php.Value)
+				t.Fatalf("case %q: decode PHP Format value (expected text or null): %v", c.ID, err)
 			}
 			got := rrn.Format(text)
 			if got != formatOracle(text) {
@@ -273,7 +275,7 @@ func TestConformanceValidate(t *testing.T) {
 		t.Run(c.ID, func(t *testing.T) {
 			var input string
 			if err := json.Unmarshal(c.Input, &input); err != nil {
-				t.Fatal(err)
+				t.Fatalf("case %q: decode input (expected text): %v", c.ID, err)
 			}
 			php := result(t, c)
 			expected := parseError(input, false)
@@ -289,36 +291,43 @@ func TestConformanceValidate(t *testing.T) {
 					t.Fatalf("case %q: PHP threw where the format's month check passes", c.ID)
 				}
 				differs(t, c.ID)
-			case phpBool(t, php) != valid:
+			case phpBool(t, c.ID, php) != valid:
 				differs(t, c.ID)
 			}
 		})
 	}
 }
 
-func phpBool(t *testing.T, r phpResult) bool {
+func phpBool(t *testing.T, id string, r phpResult) bool {
 	t.Helper()
-	var b bool
-	if err := json.Unmarshal(r.Value, &b); err != nil {
-		t.Fatalf("PHP returned %s, not a boolean", r.Value)
+	var b *bool
+	if err := json.Unmarshal(r.Value, &b); err != nil || b == nil {
+		t.Fatalf("case %q: decode PHP validation value (expected a boolean): %v", id, err)
 	}
-	return b
+	return *b
 }
 
 // textOf reads a case input that is text, or an object with a value and an
 // optional cleaning pattern: PHP's constructor arguments.
 func textOf(t *testing.T, c conformanceCase) (text string, pattern string) {
 	t.Helper()
-	var plain string
-	if err := json.Unmarshal(c.Input, &plain); err == nil {
+	raw := bytes.TrimSpace(c.Input)
+	if len(raw) == 0 || (raw[0] != '"' && raw[0] != '{') {
+		t.Fatalf("case %q: input must be text or an object with a text or null value", c.ID)
+	}
+	if raw[0] == '"' {
+		var plain string
+		if err := json.Unmarshal(raw, &plain); err != nil {
+			t.Fatalf("case %q: decode text input: %v", c.ID, err)
+		}
 		return plain, ""
 	}
 	var input struct {
 		Value   *string `json:"value"`
 		Pattern string  `json:"pattern"`
 	}
-	if err := json.Unmarshal(c.Input, &input); err != nil {
-		t.Fatalf("case %q: input is neither text nor an object", c.ID)
+	if err := json.Unmarshal(raw, &input); err != nil {
+		t.Fatalf("case %q: decode input object (expected a text or null value and optional text pattern): %v", c.ID, err)
 	}
 	if input.Value != nil {
 		text = *input.Value
@@ -371,13 +380,13 @@ func TestConformanceConstruct(t *testing.T) {
 			if err != nil {
 				return
 			}
-			sameNumber(t, c.ID, n, phpResult{Value: field(t, php, "machineFormat")})
+			sameNumber(t, c.ID, n, phpResult{Value: field(t, c.ID, php, "machineFormat")})
 			var human, toString string
-			if err := json.Unmarshal(field(t, php, "humanFormat"), &human); err != nil {
-				t.Fatal(err)
+			if err := json.Unmarshal(field(t, c.ID, php, "humanFormat"), &human); err != nil {
+				t.Fatalf("case %q: decode PHP humanFormat (expected text): %v", c.ID, err)
 			}
-			if err := json.Unmarshal(field(t, php, "toString"), &toString); err != nil {
-				t.Fatal(err)
+			if err := json.Unmarshal(field(t, c.ID, php, "toString"), &toString); err != nil {
+				t.Fatalf("case %q: decode PHP toString (expected text): %v", c.ID, err)
 			}
 			if got := n.HumanFormat(); got != human || human != toString {
 				t.Fatalf("case %q: HumanFormat differs from PHP's humanFormat or __toString", c.ID)
@@ -392,11 +401,11 @@ func TestConformanceConstruct(t *testing.T) {
 }
 
 // field returns one field of a PHP value that is an object.
-func field(t *testing.T, r phpResult, name string) json.RawMessage {
+func field(t *testing.T, id string, r phpResult, name string) json.RawMessage {
 	t.Helper()
 	var object map[string]json.RawMessage
 	if err := json.Unmarshal(r.Value, &object); err != nil {
-		t.Fatalf("PHP returned %s, not an object", r.Value)
+		t.Fatalf("case %q: decode PHP value (expected an object containing %s): %v", id, name, err)
 	}
 	return object[name]
 }
@@ -407,7 +416,7 @@ func rawResults(t *testing.T, c conformanceCase) map[string]json.RawMessage {
 	t.Helper()
 	var out map[string]json.RawMessage
 	if err := json.Unmarshal(c.Out, &out); err != nil {
-		t.Fatalf("case %q: decode out: %v", c.ID, err)
+		t.Fatalf("case %q: decode out (expected an object of named outcomes): %v", c.ID, err)
 	}
 	return out
 }
@@ -420,7 +429,7 @@ func outcome(t *testing.T, id, name string, raw json.RawMessage) phpResult {
 		t.Fatalf("case %q: PHP recorded no %s", id, name)
 	}
 	if err := json.Unmarshal(raw, &r); err != nil {
-		t.Fatalf("case %q: decode %s: %v", id, name, err)
+		t.Fatalf("case %q: decode %s (expected an object with a value or error): %v", id, name, err)
 	}
 	return r
 }
@@ -443,7 +452,7 @@ func TestConformanceInspect(t *testing.T) {
 					t.Fatalf("case %q: PHP threw where the format's month check passes", c.ID)
 				}
 				differs(t, c.ID)
-			case phpBool(t, valid) != (err == nil):
+			case phpBool(t, c.ID, valid) != (err == nil):
 				differs(t, c.ID)
 			}
 			if err != nil {
@@ -470,7 +479,7 @@ func assertGetters(t *testing.T, id string, n rrn.Number, raw map[string]json.Ra
 		}
 		var want any
 		if err := json.Unmarshal(php.Value, &want); err != nil {
-			t.Fatalf("case %q: decode %s: %v", id, name, err)
+			t.Fatalf("case %q: decode %s (expected a JSON value matching Go type %T): %v", id, name, got, err)
 		}
 		// JSON numbers decode as float64.
 		if f, ok := want.(float64); ok {
@@ -559,7 +568,7 @@ func TestConformanceCreate(t *testing.T) {
 				Type     *int   `json:"type"` // nil for PHP's default, 1
 			}
 			if err := json.Unmarshal(c.Input, &input); err != nil {
-				t.Fatal(err)
+				t.Fatalf("case %q: decode input (expected an object with a text birthday, integer sequence and optional integer type): %v", c.ID, err)
 			}
 			raw := rawResults(t, c)
 			// PHP's default type is 1.
@@ -608,7 +617,7 @@ func TestConformanceCreate(t *testing.T) {
 			object := outcome(t, c.ID, "object", raw["object"])
 			var human string
 			if err := json.Unmarshal(object.Value, &human); err != nil {
-				t.Fatal(err)
+				t.Fatalf("case %q: decode PHP object value (expected text): %v", c.ID, err)
 			}
 			if got := n.HumanFormat(); got != human {
 				t.Fatalf("case %q: HumanFormat differs from PHP's object", c.ID)
@@ -616,7 +625,7 @@ func TestConformanceCreate(t *testing.T) {
 			// PHP's computeCheckDigits returns two characters.
 			var check string
 			if err := json.Unmarshal(outcome(t, c.ID, "checkDigits", raw["checkDigits"]).Value, &check); err != nil {
-				t.Fatal(err)
+				t.Fatalf("case %q: decode PHP checkDigits (expected text): %v", c.ID, err)
 			}
 			gotCheck, _ := rrn.ComputeCheckDigits(b, input.Sequence, rrn.Kind(typeNumber))
 			if gotCheck != atoi(check) {

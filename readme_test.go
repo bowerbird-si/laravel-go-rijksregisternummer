@@ -15,7 +15,7 @@ import (
 func TestReadmeQuickStartIsTheExample(t *testing.T) {
 	readme, err := os.ReadFile("README.md")
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("read README.md for Quick start (expected a fenced Go example): %v", err)
 	}
 	_, block, found := strings.Cut(string(readme), "## Quick start\n")
 	if !found {
@@ -33,10 +33,10 @@ func TestReadmeQuickStartIsTheExample(t *testing.T) {
 
 	source, err := os.ReadFile("example_test.go")
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("read example_test.go for Quick start (expected the matching Go source): %v", err)
 	}
 	if string(source) != want {
-		t.Fatalf("README.md's quick start differs from example_test.go:\n%s", diff(string(source), want))
+		t.Fatalf("README.md's quick start differs from example_test.go:\n%s", diff(string(source), "README.md", want))
 	}
 }
 
@@ -45,7 +45,7 @@ func TestReadmeQuickStartIsTheExample(t *testing.T) {
 func TestHomeExampleIsTheExample(t *testing.T) {
 	home, err := os.ReadFile("docs/home.toml")
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("read docs/home.toml for the first example (expected a TOML code block): %v", err)
 	}
 	_, block, found := strings.Cut(string(home), "code = '''\n")
 	if !found {
@@ -57,10 +57,10 @@ func TestHomeExampleIsTheExample(t *testing.T) {
 	}
 	source, err := os.ReadFile("example_test.go")
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("read example_test.go for the first home example (expected the matching Go source): %v", err)
 	}
 	if string(source) != block[:end+1] {
-		t.Fatalf("docs/home.toml's first example differs from example_test.go:\n%s", diff(string(source), block[:end+1]))
+		t.Fatalf("docs/home.toml's first example differs from example_test.go:\n%s", diff(string(source), "docs/home.toml", block[:end+1]))
 	}
 }
 
@@ -86,7 +86,7 @@ func TestReadmeSnippets(t *testing.T) {
 	}
 }
 
-func diff(a, b string) string {
+func diff(a, file, b string) string {
 	x, y := strings.Split(a, "\n"), strings.Split(b, "\n")
 	for i := range max(len(x), len(y)) {
 		var left, right string
@@ -97,7 +97,7 @@ func diff(a, b string) string {
 			right = y[i]
 		}
 		if left != right {
-			return fmt.Sprintf("example_test.go has %q\nREADME.md has       %q", left, right)
+			return fmt.Sprintf("example_test.go has %q\n%s has %q", left, file, right)
 		}
 	}
 	return ""

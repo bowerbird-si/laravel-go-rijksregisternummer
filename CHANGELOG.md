@@ -6,6 +6,15 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-12
+
+### Changed
+
+- Document and test placeholder replacement in generated labels, error bag selection after query
+  validation, and the complete old input flashed on browser validation failures.
+- Clarify fixture and example test diagnostics.
+- Update the package kit to v0.3.20.
+
 ## [0.2.0] - 2026-12-11
 
 Requires go.laravel.com v0.3.0 (was v0.2.0).

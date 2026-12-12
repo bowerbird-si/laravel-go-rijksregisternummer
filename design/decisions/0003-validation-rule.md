@@ -36,7 +36,9 @@ list's index included, and in lowercase words only when none is. `:index` and `:
 first of the path's keys and indices that reads as an integer, so a fixed label was no remedy: it
 covers `:attribute` of its own field only, with `:index` and `:position` written in it replaced
 (`validation/field.go`, v0.2.0), and a label on another field is what a rule that compares the two
-names. A batch form keyed by a number answered "The payments.<number>.national_number field
+names. In v0.3.0, `Field.Label` also fills `:index` and `:position` in a label generated from the path.
+For example, the path `groups.:position.0.national_number` gives the label `groups.1.0.national_number`
+and keeps the original path as the error key. A batch form keyed by a number answered "The payments.<number>.national_number field
 must be …". The Rust port of the same PHP package, `laravel-rust-rijksregisternummer`, made the
 message of its rule fixed text for that reason.
 
@@ -67,8 +69,9 @@ message of its rule fixed text for that reason.
   and no value. A message given with `Message` is the caller's, and an empty text keeps the default:
   the package doc and the validation guide say to write it as fixed text, because its `:attribute`
   is the field's label, or, for a field without one, a label the framework makes from its path, and
-  a label covers `:attribute` of its own field only, with `:index` and `:position` written in it
-  replaced, and a rule that compares two fields names the other by its label. Under `errors` a
+  the framework fills `:index` and `:position` in both generated and explicit labels. An explicit
+  label covers `:attribute` of its own field only. A rule that compares two fields names the other
+  by its label. Under `errors` a
   field is named by its path, with a label or without. The
   example shows a default message and sets `web.Errors{DontFlash: …}` for the field.
 
