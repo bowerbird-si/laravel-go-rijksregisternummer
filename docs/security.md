@@ -67,7 +67,7 @@ tests that hold each control, is in [`design/threat-model.md`](../design/threat-
   out, itself, the fields named `password`, `password_confirmation` and `current_password`, at any
   depth, and the top-level `_form`. The errors of a validation that names no bag, as `Validate` does,
   go in the bag a top-level `_form` names, and a visitor chooses that value. The body methods
-  `Validate`, `ValidateInto`, `ValidateIn` and `ValidateInInto` each select a bag. `QueryInto` leaves
+  `Validate`, `ValidateInto`, `ValidateIn` and `ValidateIntoBag` each select a bag. `QueryInto` leaves
   the bag unchanged. A failure without an explicit bag or `_form` takes the bag that is current
   when the response is written. Name the bag on the validation that can fail, as `ValidateIn` does,
   and return the failure before another body validation runs. See

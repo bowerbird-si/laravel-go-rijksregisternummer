@@ -47,7 +47,7 @@ are flashed in the bag that validation names, as `ValidateIn` does. A validation
 missing, empty or not a string, the failure takes the bag that is current when the response is written:
 the default bag, which is named `default`, when the handler returns the failure at once, as the
 handler in the walkthrough below does. The body methods `Validate`, `ValidateInto`, `ValidateIn`
-and `ValidateInInto` each select a bag. `QueryInto` leaves the bag unchanged. Name the bag on the
+and `ValidateIntoBag` each select a bag. `QueryInto` leaves the bag unchanged. Name the bag on the
 validation that can fail and return the failure before another body validation runs. `DontFlash` keeps a field's value out of the old input the session holds, and
 nothing more:
 
@@ -95,7 +95,7 @@ field's messages (the order of the two keys is not fixed):
 `ExampleRoute` in `rrnrule/example_test.go` sends both numbers to a route like this one, and runs in
 the package's tests.
 
-The rules need `go.laravel.com` v0.3.0. The `rrn` package itself does not import the framework.
+The rules need `go.laravel.com` v0.7.0. The `rrn` package itself does not import the framework.
 
 ## The two rules
 
